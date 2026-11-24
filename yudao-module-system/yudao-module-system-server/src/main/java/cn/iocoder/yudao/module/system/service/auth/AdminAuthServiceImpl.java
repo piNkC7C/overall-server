@@ -27,7 +27,16 @@ import cn.iocoder.yudao.module.system.service.logger.LoginLogService;
 import cn.iocoder.yudao.module.system.service.member.MemberService;
 import cn.iocoder.yudao.module.system.service.oauth2.OAuth2TokenService;
 import cn.iocoder.yudao.module.system.service.social.SocialUserService;
+import cn.iocoder.yudao.module.system.service.mail.EmailCodeService;
+import cn.iocoder.yudao.module.system.service.tenant.TenantMenuTemplate;
+import cn.iocoder.yudao.module.system.service.tenant.TenantService;
 import cn.iocoder.yudao.module.system.service.user.AdminUserService;
+import cn.iocoder.yudao.module.system.controller.admin.tenant.vo.tenant.TenantSaveReqVO;
+import cn.iocoder.yudao.module.system.enums.mail.EmailCodeSceneEnum;
+import cn.iocoder.yudao.framework.tenant.core.util.TenantUtils;
+import cn.iocoder.yudao.framework.tenant.core.aop.TenantIgnore;
+import cn.hutool.core.util.StrUtil;
+import java.time.LocalDateTime;
 import com.anji.captcha.model.common.ResponseModel;
 import com.anji.captcha.model.vo.CaptchaVO;
 import com.anji.captcha.service.CaptchaService;
@@ -73,6 +82,10 @@ public class AdminAuthServiceImpl implements AdminAuthService {
     private CaptchaService captchaService;
     @Resource
     private SmsCodeApi smsCodeApi;
+    @Resource
+    private EmailCodeService emailCodeService;
+    @Resource
+    private TenantService tenantService;
 
     /**
      * 验证码的开关，默认为 true
@@ -84,8 +97,14 @@ public class AdminAuthServiceImpl implements AdminAuthService {
     @Override
     public AdminUserDO authenticate(String username, String password) {
         final LoginLogTypeEnum logTypeEnum = LoginLogTypeEnum.LOGIN_USERNAME;
-        // 校验账号是否存在
-        AdminUserDO user = userService.getUserByUsername(username);
+        // 海外：邮箱优先，其次 username
+        AdminUserDO user = null;
+        if (StrUtil.contains(username, '@')) {
+            user = userService.getUserByEmail(username);
+        }
+        if (user == null) {
+            user = userService.getUserByUsername(username);
+        }
         if (user == null) {
             createLoginLog(null, username, logTypeEnum, LoginResultEnum.BAD_CREDENTIALS);
             throw exception(AUTH_LOGIN_BAD_CREDENTIALS);
@@ -295,15 +314,70 @@ public class AdminAuthServiceImpl implements AdminAuthService {
     }
 
     @Override
+    @TenantIgnore
     public AuthLoginRespVO register(AuthRegisterReqVO registerReqVO) {
-        // 1. 校验验证码
         validateCaptcha(registerReqVO);
+        emailCodeService.useCode(registerReqVO.getEmail(), registerReqVO.getCode(),
+                EmailCodeSceneEnum.ADMIN_REGISTER.getScene(), getClientIP());
 
-        // 2. 校验用户名是否已存在
-        AdminUserDO user = userService.registerUser(registerReqVO);
+        String username = buildUsernameFromEmail(registerReqVO.getEmail());
+        TenantSaveReqVO tenantReq = new TenantSaveReqVO();
+        tenantReq.setName(registerReqVO.getTenantName());
+        tenantReq.setContactName(StrUtil.blankToDefault(StrUtil.subBefore(registerReqVO.getEmail(), '@', false), username));
+        tenantReq.setEmail(registerReqVO.getEmail());
+        tenantReq.setUsername(username);
+        tenantReq.setPassword(registerReqVO.getPassword());
+        tenantReq.setPackageId(TenantMenuTemplate.STANDARD_PACKAGE_ID);
+        tenantReq.setStatus(CommonStatusEnum.ENABLE.getStatus());
+        tenantReq.setAccountCount(50);
+        tenantReq.setExpireTime(LocalDateTime.now().plusYears(10));
 
-        // 3. 创建 Token 令牌，记录登录日志
-        return createTokenAfterLoginSuccess(user, registerReqVO.getUsername(), LoginLogTypeEnum.LOGIN_USERNAME);
+        Long tenantId = tenantService.createTenant(tenantReq);
+        AdminUserDO[] holder = new AdminUserDO[1];
+        TenantUtils.execute(tenantId, () -> holder[0] = userService.getUserByEmail(registerReqVO.getEmail()));
+        return createTokenAfterLoginSuccess(holder[0], registerReqVO.getEmail(), LoginLogTypeEnum.LOGIN_USERNAME);
+    }
+
+    private static String buildUsernameFromEmail(String email) {
+        String local = StrUtil.blankToDefault(StrUtil.subBefore(email, '@', false), "user").replaceAll("[^a-zA-Z0-9]", "");
+        if (local.length() < 4) {
+            local = (local + "user").substring(0, Math.min(4, local.length() + 4));
+            while (local.length() < 4) {
+                local = local + "0";
+            }
+        }
+        if (local.length() > 30) {
+            local = local.substring(0, 30);
+        }
+        return local;
+    }
+
+    @Override
+    public void sendMailCode(AuthMailSendReqVO reqVO) {
+        emailCodeService.sendCode(reqVO.getEmail(), reqVO.getScene(), getClientIP());
+    }
+
+    @Override
+    public AuthLoginRespVO mailLogin(AuthMailLoginReqVO reqVO) {
+        emailCodeService.useCode(reqVO.getEmail(), reqVO.getCode(),
+                EmailCodeSceneEnum.ADMIN_LOGIN.getScene(), getClientIP());
+        AdminUserDO user = userService.getUserByEmail(reqVO.getEmail());
+        if (user == null) {
+            throw exception(AUTH_LOGIN_BAD_CREDENTIALS);
+        }
+        return createTokenAfterLoginSuccess(user, reqVO.getEmail(), LoginLogTypeEnum.LOGIN_SMS);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void mailResetPassword(AuthMailResetPasswordReqVO reqVO) {
+        AdminUserDO user = userService.getUserByEmail(reqVO.getEmail());
+        if (user == null) {
+            throw exception(USER_NOT_EXISTS);
+        }
+        emailCodeService.useCode(reqVO.getEmail(), reqVO.getCode(),
+                EmailCodeSceneEnum.ADMIN_RESET_PASSWORD.getScene(), getClientIP());
+        userService.updateUserPassword(user.getId(), reqVO.getPassword());
     }
 
     @VisibleForTesting

@@ -132,26 +132,8 @@ public class AdminUserServiceImpl implements AdminUserService {
 
     @Override
     public AdminUserDO registerUser(AuthRegisterReqVO registerReqVO) {
-        // 1.1 校验是否开启注册
-        if (ObjUtil.notEqual(configApi.getConfigValueByKey(USER_REGISTER_ENABLED_KEY).getCheckedData(), "true")) {
-            throw exception(USER_REGISTER_DISABLED);
-        }
-        // 1.2 校验账户配合
-        tenantService.handleTenantInfo(tenant -> {
-            long count = userMapper.selectCount();
-            if (count >= tenant.getAccountCount()) {
-                throw exception(USER_COUNT_MAX, tenant.getAccountCount());
-            }
-        });
-        // 1.3 校验正确性
-        validateUserForCreateOrUpdate(null, registerReqVO.getUsername(), null, null, null, null);
-
-        // 2. 插入用户
-        AdminUserDO user = BeanUtils.toBean(registerReqVO, AdminUserDO.class);
-        user.setStatus(CommonStatusEnum.ENABLE.getStatus()); // Default enable
-        user.setPassword(encodePassword(registerReqVO.getPassword())); // 加密密码
-        userMapper.insert(user);
-        return user;
+        // 公开注册已改为 createTenant（AdminAuthServiceImpl.register）；保留方法签名兼容
+        throw exception(USER_REGISTER_DISABLED);
     }
 
     @Override
@@ -334,6 +316,11 @@ public class AdminUserServiceImpl implements AdminUserService {
     @Override
     public AdminUserDO getUserByMobile(String mobile) {
         return userMapper.selectByMobile(mobile);
+    }
+
+    @Override
+    public AdminUserDO getUserByEmail(String email) {
+        return userMapper.selectByEmail(email);
     }
 
     @Override

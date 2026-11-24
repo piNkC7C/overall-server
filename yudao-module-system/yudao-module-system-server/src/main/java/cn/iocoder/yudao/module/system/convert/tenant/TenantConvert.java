@@ -19,7 +19,7 @@ public interface TenantConvert {
         UserSaveReqVO reqVO = new UserSaveReqVO();
         reqVO.setUsername(bean.getUsername());
         reqVO.setPassword(bean.getPassword());
-        reqVO.setNickname(bean.getContactName()).setMobile(bean.getContactMobile());
+        reqVO.setNickname(bean.getContactName()).setMobile(bean.getContactMobile()).setEmail(bean.getEmail());
         return reqVO;
     }
 

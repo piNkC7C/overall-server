@@ -17,6 +17,8 @@ import cn.iocoder.yudao.module.system.enums.permission.RoleTypeEnum;
 import cn.iocoder.yudao.module.system.service.permission.MenuService;
 import cn.iocoder.yudao.module.system.service.permission.PermissionService;
 import cn.iocoder.yudao.module.system.service.permission.RoleService;
+import cn.iocoder.yudao.module.system.service.tenant.TenantBootstrapService;
+import org.springframework.context.ApplicationEventPublisher;
 import cn.iocoder.yudao.module.system.service.tenant.handler.TenantInfoHandler;
 import cn.iocoder.yudao.module.system.service.tenant.handler.TenantMenuHandler;
 import cn.iocoder.yudao.module.system.service.user.AdminUserService;
@@ -73,6 +75,10 @@ public class TenantServiceImplTest extends BaseDbUnitTest {
     private MenuService menuService;
     @MockitoBean
     private PermissionService permissionService;
+    @MockitoBean
+    private TenantBootstrapService tenantBootstrapService;
+    @MockitoBean
+    private ApplicationEventPublisher eventPublisher;
 
     @BeforeEach
     public void setUp() {
@@ -130,49 +136,28 @@ public class TenantServiceImplTest extends BaseDbUnitTest {
 
     @Test
     public void testCreateTenant() {
-        // mock 套餐 100L
         TenantPackageDO tenantPackage = randomPojo(TenantPackageDO.class, o -> o.setId(100L));
         when(tenantPackageService.validTenantPackage(eq(100L))).thenReturn(tenantPackage);
-        // mock 角色 200L
-        when(roleService.createRole(argThat(role -> {
-            assertEquals(RoleCodeEnum.TENANT_ADMIN.getName(), role.getName());
-            assertEquals(RoleCodeEnum.TENANT_ADMIN.getCode(), role.getCode());
-            assertEquals(0, role.getSort());
-            assertEquals("Created automatically", role.getRemark());
-            return true;
-        }), eq(RoleTypeEnum.SYSTEM.getType()))).thenReturn(200L);
-        // mock 用户 300L
-        when(userService.createUser(argThat(user -> {
-            assertEquals("yunai", user.getUsername());
-            assertEquals("yuanma", user.getPassword());
-            assertEquals("芋道", user.getNickname());
-            assertEquals("15601691300", user.getMobile());
-            return true;
-        }))).thenReturn(300L);
+        when(tenantBootstrapService.bootstrap(eq(tenantPackage), any())).thenReturn(300L);
 
-        // 准备参数
         TenantSaveReqVO reqVO = randomPojo(TenantSaveReqVO.class, o -> {
             o.setContactName("芋道");
             o.setContactMobile("15601691300");
+            o.setEmail("admin@example.com");
             o.setPackageId(100L);
             o.setStatus(randomCommonStatus());
             o.setWebsites(singletonList("https://www.iocoder.cn"));
             o.setUsername("yunai");
             o.setPassword("yuanma");
-        }).setId(null); // 设置为 null，方便后面校验
+        }).setId(null);
 
-        // 调用
         Long tenantId = tenantService.createTenant(reqVO);
-        // 断言
         assertNotNull(tenantId);
-        // 校验记录的属性是否正确
         TenantDO tenant = tenantMapper.selectById(tenantId);
         assertPojoEquals(reqVO, tenant, "id");
         assertEquals(300L, tenant.getContactUserId());
-        // verify 分配权限
-        verify(permissionService).assignRoleMenu(eq(200L), same(tenantPackage.getMenuIds()));
-        // verify 分配角色
-        verify(permissionService).assignUserRole(eq(300L), eq(singleton(200L)));
+        verify(tenantBootstrapService).bootstrap(eq(tenantPackage), any());
+        verify(eventPublisher).publishEvent(any());
     }
 
     @Test

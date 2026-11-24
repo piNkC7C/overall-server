@@ -115,6 +115,11 @@ public class CrmBpmModelInitializer implements ApplicationRunner {
         }
     }
 
+    /** 新租户开通后立即种子合同/回款模型 */
+    public void seedForTenant(Long tenantId) {
+        TenantUtils.execute(tenantId, this::initTenant);
+    }
+
     private void initTenant() {
         ensureCategory();
         RoleIds roleIds = resolveRoleIds();

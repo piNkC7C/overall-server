@@ -128,6 +128,30 @@ public class AuthController {
         return success(authService.register(registerReqVO));
     }
 
+
+    @PostMapping("/send-mail-code")
+    @PermitAll
+    @Operation(summary = "发送邮箱验证码")
+    public CommonResult<Boolean> sendMailCode(@RequestBody @Valid AuthMailSendReqVO reqVO) {
+        authService.sendMailCode(reqVO);
+        return success(true);
+    }
+
+    @PostMapping("/mail-login")
+    @PermitAll
+    @Operation(summary = "使用邮箱验证码登录")
+    public CommonResult<AuthLoginRespVO> mailLogin(@RequestBody @Valid AuthMailLoginReqVO reqVO) {
+        return success(authService.mailLogin(reqVO));
+    }
+
+    @PostMapping("/mail-reset-password")
+    @PermitAll
+    @Operation(summary = "邮箱验证码重置密码")
+    public CommonResult<Boolean> mailResetPassword(@RequestBody @Valid AuthMailResetPasswordReqVO reqVO) {
+        authService.mailResetPassword(reqVO);
+        return success(true);
+    }
+
     // ========== 短信登录相关 ==========
 
     @PostMapping("/sms-login")

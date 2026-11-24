@@ -4,6 +4,8 @@ import cn.hutool.core.util.ObjectUtil;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.AssertTrue;
+import jakarta.validation.constraints.Email;
+import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
@@ -30,6 +32,10 @@ public class TenantSaveReqVO {
 
     @Schema(description = "联系手机", example = "15601691300")
     private String contactMobile;
+
+    @Schema(description = "联系人邮箱", requiredMode = Schema.RequiredMode.REQUIRED, example = "admin@example.com")
+    @Email(message = "Email format is invalid.")
+    private String email;
 
     @Schema(description = "租户状态", requiredMode = Schema.RequiredMode.REQUIRED, example = "1")
     @NotNull(message = "Tenant status.")
@@ -66,6 +72,12 @@ public class TenantSaveReqVO {
     public boolean isUsernameValid() {
         return id != null // 修改时，不需要传递
                 || (ObjectUtil.isAllNotEmpty(username, password)); // 新增时，必须都传递 username、password
+    }
+
+    @AssertTrue(message = "Email is required.")
+    @JsonIgnore
+    public boolean isEmailValid() {
+        return id != null || ObjectUtil.isNotEmpty(email);
     }
 
 }

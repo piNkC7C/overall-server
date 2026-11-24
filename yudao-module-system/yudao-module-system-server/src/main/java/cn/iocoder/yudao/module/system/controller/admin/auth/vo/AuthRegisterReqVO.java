@@ -1,31 +1,33 @@
 package cn.iocoder.yudao.module.system.controller.admin.auth.vo;
 
-
 import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
-import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import lombok.Data;
 import org.hibernate.validator.constraints.Length;
 
-@Schema(description = "管理后台 - Register Request VO")
+@Schema(description = "管理后台 - 注册（新建租户） Request VO")
 @Data
 public class AuthRegisterReqVO extends CaptchaVerificationReqVO {
 
-    @Schema(description = "用户账号", requiredMode = Schema.RequiredMode.REQUIRED, example = "yudao")
-    @NotBlank(message = "Username is required.")
-    @Pattern(regexp = "^[a-zA-Z0-9]{4,30}$", message = "Username by digits 、 letters consist of.")
-    @Size(min = 4, max = 30, message = "Username must be 4-30 characters.")
-    private String username;
+    @Schema(description = "租户名", requiredMode = Schema.RequiredMode.REQUIRED)
+    @NotBlank(message = "Tenant name is required.")
+    @Size(max = 30)
+    private String tenantName;
 
-    @Schema(description = "用户昵称", requiredMode = Schema.RequiredMode.REQUIRED, example = "Overall.")
-    @NotBlank(message = "Nickname is required.")
-    @Size(max = 30, message = "Nickname length cannot exceed 30 characters.")
-    private String nickname;
+    @Schema(description = "邮箱", requiredMode = Schema.RequiredMode.REQUIRED)
+    @NotBlank(message = "Email is required.")
+    @Email(message = "Email format is invalid.")
+    private String email;
 
-    @Schema(description = "密码", requiredMode = Schema.RequiredMode.REQUIRED, example = "123456")
+    @Schema(description = "密码", requiredMode = Schema.RequiredMode.REQUIRED)
     @NotEmpty(message = "Password is required.")
     @Length(min = 4, max = 16, message = "Password must be 4-16 characters.")
     private String password;
+
+    @Schema(description = "邮箱验证码", requiredMode = Schema.RequiredMode.REQUIRED)
+    @NotBlank(message = "Verification code is required.")
+    private String code;
 }

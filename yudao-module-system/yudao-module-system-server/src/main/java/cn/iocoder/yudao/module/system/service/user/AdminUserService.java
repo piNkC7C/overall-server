@@ -119,6 +119,8 @@ public interface AdminUserService {
      */
     AdminUserDO getUserByMobile(String mobile);
 
+    AdminUserDO getUserByEmail(String email);
+
     /**
      * 获得用户分页列表
      *

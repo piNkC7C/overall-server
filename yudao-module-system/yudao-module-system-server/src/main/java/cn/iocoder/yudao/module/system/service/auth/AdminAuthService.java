@@ -92,4 +92,10 @@ public interface AdminAuthService {
      */
     void resetPassword(AuthResetPasswordReqVO reqVO);
 
+    void sendMailCode(AuthMailSendReqVO reqVO);
+
+    AuthLoginRespVO mailLogin(AuthMailLoginReqVO reqVO);
+
+    void mailResetPassword(AuthMailResetPasswordReqVO reqVO);
+
 }

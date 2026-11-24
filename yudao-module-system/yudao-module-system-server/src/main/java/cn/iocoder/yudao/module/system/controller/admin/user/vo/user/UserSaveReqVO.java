@@ -45,7 +45,8 @@ public class UserSaveReqVO {
     @DiffLogField(name = "岗位", function = PostParseFunction.NAME)
     private Set<Long> postIds;
 
-    @Schema(description = "用户邮箱", example = "yudao@iocoder.cn")
+    @Schema(description = "用户邮箱", requiredMode = Schema.RequiredMode.REQUIRED, example = "yudao@iocoder.cn")
+    @NotBlank(message = "Email is required.")
     @Email(message = "Email format is invalid.")
     @Size(max = 50, message = "Email length cannot exceed 50 characters.")
     @DiffLogField(name = "用户邮箱")
