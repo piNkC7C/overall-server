@@ -36,6 +36,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import static cn.iocoder.yudao.framework.common.exception.util.ServiceExceptionUtil.exception;
 import static cn.iocoder.yudao.module.assistant.enums.AssistantMessageRoleEnum.ASSISTANT;
 import static cn.iocoder.yudao.module.assistant.enums.AssistantMessageRoleEnum.USER;
+import cn.iocoder.yudao.module.assistant.enums.AssistantConversationRunStatusEnum;
 import static cn.iocoder.yudao.module.assistant.enums.AssistantMessageStatusEnum.AWAITING;
 import static cn.iocoder.yudao.module.assistant.enums.AssistantMessageStatusEnum.DONE;
 import static cn.iocoder.yudao.module.assistant.enums.AssistantMessageStatusEnum.ERROR;
@@ -76,6 +77,8 @@ public class AssistantMessageServiceImpl implements AssistantMessageService {
     @Override
     public List<AssistantMessageRespVO> getMyList(Long conversationId, Long userId) {
         conversationService.validateMy(conversationId, userId);
+        // 打开会话 = 已读
+        conversationService.markRead(conversationId, userId);
         List<AssistantMessageRespVO> result = new ArrayList<>();
         for (AssistantMessageDO message : messageMapper.selectListByConversationId(conversationId)) {
             result.add(toResp(message));
@@ -91,6 +94,7 @@ public class AssistantMessageServiceImpl implements AssistantMessageService {
             stop.set(true);
         }
         messageMapper.stopGenerating(conversationId);
+        conversationService.syncRunState(conversationId, AssistantConversationRunStatusEnum.IDLE, false);
     }
 
     @Override
@@ -129,6 +133,8 @@ public class AssistantMessageServiceImpl implements AssistantMessageService {
         assistantMessage.setStatus(GENERATING);
         assistantMessage.setPayload(JsonUtils.toJsonString(Map.of("segments", List.of())));
         messageMapper.insert(assistantMessage);
+        // 客户端可随时断开 SSE；任务继续写库，靠 run_status / 轮询续看
+        conversationService.syncRunState(conversationId, AssistantConversationRunStatusEnum.GENERATING, false);
 
         SseEmitter emitter = new SseEmitter(0L);
         Runnable task = () -> runAgentStream(emitter, conversationId, userMessage.getId(), assistantMessage.getId(),
@@ -161,6 +167,7 @@ public class AssistantMessageServiceImpl implements AssistantMessageService {
         AtomicBoolean stop = armStop(conversation.getId());
         assistantMessage.setStatus(GENERATING);
         messageMapper.updateById(assistantMessage);
+        conversationService.syncRunState(conversation.getId(), AssistantConversationRunStatusEnum.GENERATING, false);
 
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("approve", Boolean.TRUE.equals(reqVO.getApprove()));
@@ -306,12 +313,13 @@ public class AssistantMessageServiceImpl implements AssistantMessageService {
                         default -> {
                         }
                     }
-                    maybeFlush(ticks, assistantMessageId, reasoning, text, segments, approval.get(),
+                    maybeFlush(ticks, conversationId, assistantMessageId, reasoning, text, segments, approval.get(),
                             status[0] == AWAITING ? AWAITING : GENERATING, userId);
                 }
 
                 @Override
                 public boolean cancelled() {
+                    // 仅用户显式 stop；浏览器断开 / 切页 abort 不取消算法任务
                     return stop.get();
                 }
             };
@@ -333,7 +341,8 @@ public class AssistantMessageServiceImpl implements AssistantMessageService {
             error[0] = chinese ? "算法服务调用失败，请重试。" : "The algorithm service failed. Try again.";
             emit(emitter, "error", error[0]);
         } finally {
-            save(assistantMessageId, reasoning.toString(), text.toString(), segments, approval.get(), status[0], userId);
+            save(conversationId, assistantMessageId, reasoning.toString(), text.toString(), segments, approval.get(),
+                    status[0], userId);
             if (status[0] != ERROR && status[0] != AWAITING) {
                 // done 已在流中发出；停止时补一条
                 if (status[0] == STOPPED) {
@@ -344,7 +353,7 @@ public class AssistantMessageServiceImpl implements AssistantMessageService {
             try {
                 emitter.complete();
             } catch (Exception ignored) {
-                // browser left
+                // browser left — 任务已落库，客户端靠轮询续看
             }
         }
     }
@@ -368,16 +377,17 @@ public class AssistantMessageServiceImpl implements AssistantMessageService {
         }
     }
 
-    private void maybeFlush(int[] ticks, Long messageId, StringBuilder reasoning, StringBuilder content,
-                            List<Map<String, Object>> segments, Object approval, int status, Long userId) {
+    private void maybeFlush(int[] ticks, Long conversationId, Long messageId, StringBuilder reasoning,
+                            StringBuilder content, List<Map<String, Object>> segments, Object approval,
+                            int status, Long userId) {
         if (++ticks[0] % 10 != 0) {
             return;
         }
-        save(messageId, reasoning.toString(), content.toString(), segments, approval, status, userId);
+        save(conversationId, messageId, reasoning.toString(), content.toString(), segments, approval, status, userId);
     }
 
-    private void save(Long messageId, String reasoning, String content, List<Map<String, Object>> segments,
-                      Object approval, int status, Long userId) {
+    private void save(Long conversationId, Long messageId, String reasoning, String content,
+                      List<Map<String, Object>> segments, Object approval, int status, Long userId) {
         try {
             Map<String, Object> payload = new LinkedHashMap<>();
             payload.put("segments", segments == null ? List.of() : segments);
@@ -392,8 +402,24 @@ public class AssistantMessageServiceImpl implements AssistantMessageService {
             update.setPayload(JsonUtils.toJsonString(payload));
             update.setUpdater(String.valueOf(userId));
             messageMapper.updateById(update);
+            syncConversationRunState(conversationId, status);
         } catch (Exception ex) {
             log.warn("[save][消息({}) 回写失败]", messageId, ex);
+        }
+    }
+
+    private void syncConversationRunState(Long conversationId, int messageStatus) {
+        if (conversationId == null) {
+            return;
+        }
+        if (messageStatus == GENERATING) {
+            conversationService.syncRunState(conversationId, AssistantConversationRunStatusEnum.GENERATING, false);
+        } else if (messageStatus == AWAITING) {
+            // 待确认：黄点；不算「未读蓝点」
+            conversationService.syncRunState(conversationId, AssistantConversationRunStatusEnum.AWAITING, false);
+        } else if (messageStatus == DONE || messageStatus == ERROR || messageStatus == STOPPED) {
+            // 完成且用户可能已离开：标未读，回页靠蓝点提示
+            conversationService.syncRunState(conversationId, AssistantConversationRunStatusEnum.IDLE, true);
         }
     }
 

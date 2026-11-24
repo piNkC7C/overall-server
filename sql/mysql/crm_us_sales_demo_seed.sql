@@ -18,6 +18,8 @@ CREATE TABLE IF NOT EXISTS `assistant_conversation` (
   `title` varchar(128) NOT NULL DEFAULT '',
   `preview` varchar(512) NULL,
   `agent_session_id` varchar(64) NULL,
+  `run_status` tinyint NOT NULL DEFAULT 0,
+  `unread` bit(1) NOT NULL DEFAULT b'0',
   `creator` varchar(64) NULL DEFAULT '',
   `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `updater` varchar(64) NULL DEFAULT '',

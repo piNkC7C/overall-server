@@ -1,5 +1,6 @@
 package cn.iocoder.yudao.module.assistant.service.conversation;
 
+import cn.iocoder.yudao.module.assistant.controller.admin.conversation.vo.AssistantConversationCursorReqVO;
 import cn.iocoder.yudao.module.assistant.dal.dataobject.conversation.AssistantConversationDO;
 import cn.iocoder.yudao.module.assistant.dal.mysql.conversation.AssistantConversationMapper;
 import cn.iocoder.yudao.module.assistant.dal.mysql.message.AssistantMessageMapper;
@@ -16,6 +17,8 @@ import static cn.iocoder.yudao.module.assistant.enums.ErrorCodeConstants.CONVERS
 @Validated
 public class AssistantConversationServiceImpl implements AssistantConversationService {
 
+    private static final int DEFAULT_PAGE_SIZE = 20;
+
     @Resource
     private AssistantConversationMapper conversationMapper;
     @Resource
@@ -24,6 +27,17 @@ public class AssistantConversationServiceImpl implements AssistantConversationSe
     @Override
     public List<AssistantConversationDO> getMyList(Long userId) {
         return conversationMapper.selectMyList(userId);
+    }
+
+    @Override
+    public List<AssistantConversationDO> getMyListByCursor(Long userId, AssistantConversationCursorReqVO reqVO) {
+        int pageSize = reqVO.getPageSize() == null ? DEFAULT_PAGE_SIZE : reqVO.getPageSize();
+        Long cursorId = reqVO.getCursorId();
+        // 成对才生效，避免半截游标误筛
+        if (cursorId == null || reqVO.getCursorUpdateTime() == null) {
+            cursorId = null;
+        }
+        return conversationMapper.selectMyListByCursor(userId, cursorId, reqVO.getCursorUpdateTime(), pageSize);
     }
 
     @Override
@@ -40,6 +54,20 @@ public class AssistantConversationServiceImpl implements AssistantConversationSe
             throw exception(CONVERSATION_NOT_FOUND);
         }
         return conversation;
+    }
+
+    @Override
+    public void markRead(Long id, Long userId) {
+        validateMy(id, userId);
+        conversationMapper.clearUnread(id);
+    }
+
+    @Override
+    public void syncRunState(Long id, Integer runStatus, boolean markUnread) {
+        if (id == null || runStatus == null) {
+            return;
+        }
+        conversationMapper.updateRunState(id, runStatus, markUnread ? Boolean.TRUE : null);
     }
 
 }

@@ -34,5 +34,13 @@ public class AssistantConversationDO extends TenantBaseDO {
      * CRM 智能体会话 id（算法侧），仅后端使用
      */
     private String agentSessionId;
+    /**
+     * 运行态：0 idle / 1 generating / 2 awaiting
+     */
+    private Integer runStatus;
+    /**
+     * 是否有未读助手回复（打开会话后清除）
+     */
+    private Boolean unread;
 
 }
