@@ -35,6 +35,7 @@
         <module>yudao-module-oa</module>
         <module>yudao-module-assistant</module>
         <module>yudao-module-aimonitor</module>
+        <module>yudao-module-geo</module>
     </modules>
 
     <name>${project.artifactId}</name>

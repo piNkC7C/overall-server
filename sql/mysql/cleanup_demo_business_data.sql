@@ -24,6 +24,9 @@ TRUNCATE TABLE crm_clue;
 -- ========== 我的日程 ==========
 TRUNCATE TABLE bpm_schedule;
 
+-- ========== GEO 建站（本地站点，可演示清理）==========
+TRUNCATE TABLE geo_site;
+
 -- ========== 站内信消息（保留 system_notify_template）==========
 TRUNCATE TABLE system_notify_message;
 

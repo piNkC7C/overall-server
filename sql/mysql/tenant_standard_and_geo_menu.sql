@@ -22,7 +22,7 @@ CREATE TABLE IF NOT EXISTS `system_mail_code` (
 
 -- Top-level: Site list leaf; Social/Content directories
 UPDATE `system_menu` SET
-  `name`='Site Management', `permission`='', `type`=2, `sort`=2, `parent_id`=0,
+  `name`='Site Management', `permission`='geo:site:query', `type`=2, `sort`=2, `parent_id`=0,
   `path`='/site-builder', `icon`='ep:house', `component`='geo/site/index', `component_name`='GeoSite',
   `status`=0, `visible`=b'1', `keep_alive`=b'1', `always_show`=b'1', `updater`='1', `update_time`=NOW(), `deleted`=b'0'
 WHERE `id`=12941;
@@ -54,18 +54,28 @@ VALUES
 (13121,'Publish sources','geo:channel:query',2,1,12942,'channel','ep:connection','geo/channel/index','GeoChannel',0,b'1',b'1',b'1','1',NOW(),'1',NOW(),b'0'),
 (13122,'Publish jobs','geo:publish-job:query',2,2,12942,'publish-job','ep:promotion','geo/publish-job/index','GeoPublishJob',0,b'1',b'1',b'1','1',NOW(),'1',NOW(),b'0');
 
+-- Site Management buttons (see also geo_site.sql)
+DELETE FROM system_role_menu WHERE menu_id IN (13180,13181,13182);
+DELETE FROM system_menu WHERE id IN (13180,13181,13182);
+INSERT INTO `system_menu`
+(`id`,`name`,`permission`,`type`,`sort`,`parent_id`,`path`,`icon`,`component`,`component_name`,`status`,`visible`,`keep_alive`,`always_show`,`creator`,`create_time`,`updater`,`update_time`,`deleted`)
+VALUES
+(13180,'Create Site','geo:site:create',3,1,12941,'','','','',0,b'1',b'1',b'1','1',NOW(),'1',NOW(),b'0'),
+(13181,'Update Site','geo:site:update',3,2,12941,'','','','',0,b'1',b'1',b'1','1',NOW(),'1',NOW(),b'0'),
+(13182,'Delete Site','geo:site:delete',3,3,12941,'','','','',0,b'1',b'1',b'1','1',NOW(),'1',NOW(),b'0');
+
 -- Standard package id=100
 DELETE FROM system_tenant_package WHERE id=100;
 INSERT INTO `system_tenant_package`
 (`id`,`name`,`status`,`remark`,`menu_ids`,`creator`,`create_time`,`updater`,`update_time`,`deleted`)
 VALUES
-(100,'Standard',0,'CSO product surface + GEO; no platform tenant admin','[474,475,476,477,478,479,480,481,482,483,484,485,486,487,488,489,490,491,492,493,494,495,496,497,498,499,500,501,502,503,504,505,506,507,508,509,510,511,512,513,514,515,516,556,557,558,559,560,561,562,563,564,566,567,568,569,570,571,572,573,574,575,576,577,578,580,594,595,596,735,737,738,739,740,741,742,743,744,745,746,769,770,771,774,775,1449,1450,1451,1452,1453,1454,1455,12941,12942,12943,12950,12951,12952,12953,12954,13121,13122,13131,13146,13170,13176,13177]','1',NOW(),'1',NOW(),b'0');
+(100,'Standard',0,'CSO product surface + GEO; no platform tenant admin','[474,475,476,477,478,479,480,481,482,483,484,485,486,487,488,489,490,491,492,493,494,495,496,497,498,499,500,501,502,503,504,505,506,507,508,509,510,511,512,513,514,515,516,556,557,558,559,560,561,562,563,564,566,567,568,569,570,571,572,573,574,575,576,577,578,580,594,595,596,735,737,738,739,740,741,742,743,744,745,746,769,770,771,774,775,1449,1450,1451,1452,1453,1454,1455,12941,12942,12943,12950,12951,12952,12953,12954,13121,13122,13131,13146,13170,13176,13177,13180,13181,13182]','1',NOW(),'1',NOW(),b'0');
 
 -- Grant new GEO menus to system super_admin role (id=1 typically) so system tenant sees them
 INSERT INTO system_role_menu (role_id, menu_id, creator, create_time, updater, update_time, deleted, tenant_id)
 SELECT 1, m.id, '1', NOW(), '1', NOW(), b'0', 1
 FROM system_menu m
-WHERE m.id IN (12941,12942,12943,13121,13122,13131,13146,13170,13176,13177)
+WHERE m.id IN (12941,12942,12943,13121,13122,13131,13146,13170,13176,13177,13180,13181,13182)
   AND NOT EXISTS (
     SELECT 1 FROM system_role_menu rm WHERE rm.role_id=1 AND rm.menu_id=m.id AND rm.deleted=b'0' AND rm.tenant_id=1
   );

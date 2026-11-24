@@ -108,6 +108,13 @@
             <version>${revision}</version>
         </dependency>
 
+        <!-- GEO 建站 / 内容 / 社媒 -->
+        <dependency>
+            <groupId>cn.iocoder.cloud</groupId>
+            <artifactId>yudao-module-geo-server</artifactId>
+            <version>${revision}</version>
+        </dependency>
+
         <!-- ERP 相关模块。默认注释，保证编译速度 -->
 <!--        <dependency>-->
 <!--            <groupId>cn.iocoder.cloud</groupId>-->
