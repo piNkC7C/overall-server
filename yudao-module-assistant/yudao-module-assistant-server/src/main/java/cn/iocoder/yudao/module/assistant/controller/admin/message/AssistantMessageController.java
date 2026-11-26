@@ -71,6 +71,19 @@ public class AssistantMessageController {
         return messageService.decisionStream(reqVO, getLoginUserId(), resolveAccessToken(request));
     }
 
+    @GetMapping(value = "/resume-stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    @Operation(summary = "恢复流式输出", description = "按 afterSeq 重放已落库事件；若仍在生成则挂上进程内直播。无直播时客户端应降级轮询")
+    @Parameter(name = "conversationId", description = "对话编号", required = true, example = "1024")
+    @Parameter(name = "messageId", description = "助手消息编号", required = true, example = "2048")
+    @Parameter(name = "afterSeq", description = "已收到的最大序号，重放其后事件", example = "12")
+    public SseEmitter resumeStream(@RequestParam("conversationId") Long conversationId,
+                                   @RequestParam("messageId") Long messageId,
+                                   @RequestParam(value = "afterSeq", required = false, defaultValue = "0") Long afterSeq,
+                                   HttpServletResponse response) {
+        prepareSse(response);
+        return messageService.resumeStream(conversationId, messageId, afterSeq, getLoginUserId());
+    }
+
     private void prepareSse(HttpServletResponse response) {
         response.setHeader("Cache-Control", "no-cache, no-transform");
         response.setHeader("X-Accel-Buffering", "no");

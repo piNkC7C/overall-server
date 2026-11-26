@@ -1,0 +1,22 @@
+-- 可恢复 SSE：事件序 + 消息当前 stream_seq（断连后 afterSeq 续订）
+ALTER TABLE `assistant_message`
+  ADD COLUMN `stream_seq` bigint NOT NULL DEFAULT 0 COMMENT 'Last stream event seq' AFTER `payload`;
+
+CREATE TABLE IF NOT EXISTS `assistant_message_event` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT 'ID',
+  `message_id` bigint NOT NULL COMMENT 'Assistant message ID',
+  `conversation_id` bigint NOT NULL COMMENT 'Conversation ID',
+  `seq` bigint NOT NULL COMMENT 'Monotonic seq within message',
+  `event` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL COMMENT 'SSE event name',
+  `data` mediumtext CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NULL COMMENT 'SSE data JSON',
+  `creator` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NULL DEFAULT '' COMMENT 'Creator',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT 'Create time',
+  `updater` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NULL DEFAULT '' COMMENT 'Updater',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT 'Update time',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT 'Deleted',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT 'Tenant ID',
+  PRIMARY KEY (`id`) USING BTREE,
+  UNIQUE KEY `uk_assistant_message_event_seq` (`message_id`, `seq`),
+  KEY `idx_assistant_message_event_msg` (`message_id`, `seq`),
+  KEY `idx_assistant_message_event_conv` (`conversation_id`)
+) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_unicode_ci COMMENT = 'AI assistant stream events';

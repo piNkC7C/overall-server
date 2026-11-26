@@ -3,6 +3,7 @@ package cn.iocoder.yudao.module.assistant.service.conversation;
 import cn.iocoder.yudao.module.assistant.controller.admin.conversation.vo.AssistantConversationCursorReqVO;
 import cn.iocoder.yudao.module.assistant.dal.dataobject.conversation.AssistantConversationDO;
 import cn.iocoder.yudao.module.assistant.dal.mysql.conversation.AssistantConversationMapper;
+import cn.iocoder.yudao.module.assistant.dal.mysql.message.AssistantMessageEventMapper;
 import cn.iocoder.yudao.module.assistant.dal.mysql.message.AssistantMessageMapper;
 import jakarta.annotation.Resource;
 import org.springframework.stereotype.Service;
@@ -23,6 +24,8 @@ public class AssistantConversationServiceImpl implements AssistantConversationSe
     private AssistantConversationMapper conversationMapper;
     @Resource
     private AssistantMessageMapper messageMapper;
+    @Resource
+    private AssistantMessageEventMapper messageEventMapper;
 
     @Override
     public List<AssistantConversationDO> getMyList(Long userId) {
@@ -43,6 +46,7 @@ public class AssistantConversationServiceImpl implements AssistantConversationSe
     @Override
     public void deleteMy(Long id, Long userId) {
         validateMy(id, userId);
+        messageEventMapper.deleteByConversationId(id);
         messageMapper.deleteByConversationId(id);
         conversationMapper.deleteById(id);
     }
@@ -67,7 +71,8 @@ public class AssistantConversationServiceImpl implements AssistantConversationSe
         if (id == null || runStatus == null) {
             return;
         }
-        conversationMapper.updateRunState(id, runStatus, markUnread ? Boolean.TRUE : null);
+        // 生成中/待确认必须清未读；完成才标未读。勿传 null 跳过，否则误标未读后无法恢复
+        conversationMapper.updateRunState(id, runStatus, markUnread ? Boolean.TRUE : Boolean.FALSE);
     }
 
 }

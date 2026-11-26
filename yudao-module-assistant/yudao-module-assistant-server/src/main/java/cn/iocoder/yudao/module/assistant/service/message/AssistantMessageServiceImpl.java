@@ -12,7 +12,9 @@ import cn.iocoder.yudao.module.assistant.controller.admin.message.vo.AssistantMe
 import cn.iocoder.yudao.module.assistant.controller.admin.message.vo.AssistantMessageSendReqVO;
 import cn.iocoder.yudao.module.assistant.dal.dataobject.conversation.AssistantConversationDO;
 import cn.iocoder.yudao.module.assistant.dal.dataobject.message.AssistantMessageDO;
+import cn.iocoder.yudao.module.assistant.dal.dataobject.message.AssistantMessageEventDO;
 import cn.iocoder.yudao.module.assistant.dal.mysql.conversation.AssistantConversationMapper;
+import cn.iocoder.yudao.module.assistant.dal.mysql.message.AssistantMessageEventMapper;
 import cn.iocoder.yudao.module.assistant.dal.mysql.message.AssistantMessageMapper;
 import cn.iocoder.yudao.module.assistant.service.conversation.AssistantConversationService;
 import jakarta.annotation.PreDestroy;
@@ -31,6 +33,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static cn.iocoder.yudao.framework.common.exception.util.ServiceExceptionUtil.exception;
@@ -56,11 +59,15 @@ public class AssistantMessageServiceImpl implements AssistantMessageService {
     @Resource
     private AssistantMessageMapper messageMapper;
     @Resource
+    private AssistantMessageEventMapper messageEventMapper;
+    @Resource
     private AssistantConversationMapper conversationMapper;
     @Resource
     private AssistantConversationService conversationService;
     @Resource
     private AssistantAlgorithmClient algorithmClient;
+    @Resource
+    private AssistantStreamHub streamHub;
 
     private final ExecutorService executor = Executors.newCachedThreadPool(runnable -> {
         Thread thread = new Thread(runnable, "assistant-stream");
@@ -92,6 +99,12 @@ public class AssistantMessageServiceImpl implements AssistantMessageService {
         AtomicBoolean stop = stops.get(conversationId);
         if (stop != null) {
             stop.set(true);
+        }
+        // 先关掉 Hub，避免订阅者一直挂着
+        for (AssistantMessageDO row : messageMapper.selectListByConversationId(conversationId)) {
+            if (row.getStatus() != null && row.getStatus() == GENERATING) {
+                streamHub.complete(row.getId());
+            }
         }
         messageMapper.stopGenerating(conversationId);
         conversationService.syncRunState(conversationId, AssistantConversationRunStatusEnum.IDLE, false);
@@ -132,12 +145,15 @@ public class AssistantMessageServiceImpl implements AssistantMessageService {
         assistantMessage.setReasoning("");
         assistantMessage.setStatus(GENERATING);
         assistantMessage.setPayload(JsonUtils.toJsonString(Map.of("segments", List.of())));
+        assistantMessage.setStreamSeq(0L);
         messageMapper.insert(assistantMessage);
-        // 客户端可随时断开 SSE；任务继续写库，靠 run_status / 轮询续看
+        // 客户端可随时断开 SSE；任务继续写库 + Hub 广播，靠 resume-stream / 轮询续看
         conversationService.syncRunState(conversationId, AssistantConversationRunStatusEnum.GENERATING, false);
 
         SseEmitter emitter = new SseEmitter(0L);
-        Runnable task = () -> runAgentStream(emitter, conversationId, userMessage.getId(), assistantMessage.getId(),
+        streamHub.open(assistantMessage.getId());
+        streamHub.subscribe(assistantMessage.getId(), emitter);
+        Runnable task = () -> runAgentStream(conversationId, userMessage.getId(), assistantMessage.getId(),
                 userId, stop, chinese, lang, accessToken, tenantId, agentSessionId, true, content, null);
         executor.execute(() -> {
             if (tenantId != null) {
@@ -181,8 +197,61 @@ public class AssistantMessageServiceImpl implements AssistantMessageService {
         SseEmitter emitter = new SseEmitter(0L);
         Long conversationId = conversation.getId();
         Long assistantMessageId = assistantMessage.getId();
-        Runnable task = () -> runAgentStream(emitter, conversationId, null, assistantMessageId,
+        long startSeq = assistantMessage.getStreamSeq() == null ? 0L : assistantMessage.getStreamSeq();
+        streamHub.open(assistantMessageId, startSeq);
+        streamHub.subscribe(assistantMessageId, emitter);
+        Runnable task = () -> runAgentStream(conversationId, null, assistantMessageId,
                 userId, stop, chinese, lang, accessToken, tenantId, agentSessionId, false, null, body);
+        executor.execute(() -> {
+            if (tenantId != null) {
+                TenantUtils.execute(tenantId, task);
+            } else {
+                task.run();
+            }
+        });
+        return emitter;
+    }
+
+    @Override
+    public SseEmitter resumeStream(Long conversationId, Long messageId, Long afterSeq, Long userId) {
+        conversationService.validateMy(conversationId, userId);
+        AssistantMessageDO message = messageMapper.selectById(messageId);
+        if (message == null
+                || !conversationId.equals(message.getConversationId())
+                || !ASSISTANT.equals(message.getRole())) {
+            throw exception(MESSAGE_REQUIRED);
+        }
+        long after = afterSeq == null ? 0L : afterSeq;
+        SseEmitter emitter = new SseEmitter(0L);
+        Long tenantId = TenantContextHolder.getTenantId();
+        Runnable task = () -> {
+            try {
+                // 先挂直播再重放，漏事件由前端 seq 去重
+                boolean live = streamHub.subscribeIfLive(messageId, emitter);
+                List<AssistantMessageEventDO> events = messageEventMapper.selectAfterSeq(messageId, after);
+                for (AssistantMessageEventDO ev : events) {
+                    AssistantStreamHub.send(emitter, ev.getSeq(), ev.getEvent(), ev.getData());
+                }
+                AssistantMessageDO latest = messageMapper.selectById(messageId);
+                Integer st = latest == null ? null : latest.getStatus();
+                boolean busy = st != null && (st == GENERATING || st == AWAITING);
+                if (busy && (live || streamHub.hasChannel(messageId))) {
+                    if (!live) {
+                        streamHub.subscribeIfLive(messageId, emitter);
+                    }
+                    // 等 Hub.complete
+                    return;
+                }
+                emitter.complete();
+            } catch (Exception ex) {
+                log.warn("[resumeStream][conversation({}) message({}) 续订失败]", conversationId, messageId, ex);
+                try {
+                    emitter.completeWithError(ex);
+                } catch (Exception ignored) {
+                    // gone
+                }
+            }
+        };
         executor.execute(() -> {
             if (tenantId != null) {
                 TenantUtils.execute(tenantId, task);
@@ -203,16 +272,24 @@ public class AssistantMessageServiceImpl implements AssistantMessageService {
         return stop;
     }
 
-    private void runAgentStream(SseEmitter emitter, Long conversationId, Long userMessageId, Long assistantMessageId,
+    private void runAgentStream(Long conversationId, Long userMessageId, Long assistantMessageId,
                                 Long userId, AtomicBoolean stop, boolean chinese, String language, String accessToken, Long tenantId,
                                 String agentSessionId, boolean sendMessage, String content, Map<String, Object> decisionBody) {
         StringBuilder reasoning = new StringBuilder();
         StringBuilder text = new StringBuilder();
         List<Map<String, Object>> segments = new ArrayList<>();
         AtomicReference<Object> approval = new AtomicReference<>(null);
-        int[] status = {DONE};
+        // 必须从 GENERATING 起：若初始 DONE，工具立刻 flush 会误标 idle+未读
+        int[] status = {GENERATING};
         String[] error = {null};
         int[] ticks = {0};
+
+        AtomicLong seqCounter = streamHub.seqCounter(assistantMessageId);
+        if (seqCounter == null) {
+            streamHub.open(assistantMessageId);
+            seqCounter = streamHub.seqCounter(assistantMessageId);
+        }
+        final AtomicLong seq = seqCounter;
 
         Map<String, Object> start = new HashMap<>();
         start.put("conversationId", conversationId);
@@ -220,7 +297,7 @@ public class AssistantMessageServiceImpl implements AssistantMessageService {
             start.put("userMessageId", userMessageId);
         }
         start.put("assistantMessageId", assistantMessageId);
-        emit(emitter, "start", start);
+        publishEvent(conversationId, assistantMessageId, seq, "start", start, userId);
 
         AssistantMessageDO existing = messageMapper.selectById(assistantMessageId);
         if (existing != null) {
@@ -244,6 +321,17 @@ public class AssistantMessageServiceImpl implements AssistantMessageService {
             }
         }
 
+        // 文本增量先缓冲成较长一段再发，前端再自适应吐字
+        final AssistantDeltaCoalescer coalescer = new AssistantDeltaCoalescer(
+                (deltaType, deltaText) -> publishEvent(conversationId, assistantMessageId, seq, deltaType, deltaText, userId),
+                runnable -> {
+                    if (tenantId != null) {
+                        TenantUtils.execute(tenantId, runnable);
+                    } else {
+                        runnable.run();
+                    }
+                });
+
         try {
             AssistantAlgorithmClient.Listener listener = new AssistantAlgorithmClient.Listener() {
                 @Override
@@ -251,6 +339,12 @@ public class AssistantMessageServiceImpl implements AssistantMessageService {
                     if (cancelled()) {
                         return;
                     }
+                    // 结构/终态事件前先冲掉文本缓冲，保证 seq 顺序
+                    if (!"thinking".equals(type) && !"content".equals(type)) {
+                        coalescer.flush();
+                    }
+                    // 结构事件立刻落消息快照；所有事件都写 event 表并广播
+                    boolean flushNow = false;
                     switch (type) {
                         case "thinking" -> {
                             String delta = data == null ? "" : String.valueOf(data);
@@ -258,7 +352,7 @@ public class AssistantMessageServiceImpl implements AssistantMessageService {
                                 return;
                             }
                             reasoning.append(delta);
-                            emit(emitter, "thinking", delta);
+                            coalescer.add("thinking", delta);
                         }
                         case "content" -> {
                             String delta = data == null ? "" : String.valueOf(data);
@@ -267,18 +361,21 @@ public class AssistantMessageServiceImpl implements AssistantMessageService {
                             }
                             appendTextSegment(segments, delta);
                             text.append(delta);
-                            emit(emitter, "content", delta);
+                            coalescer.add("content", delta);
                         }
                         case "tool_call" -> {
                             Map<String, Object> tool = castMap(data);
-                            segments.add(Map.of(
-                                    "type", "tool",
-                                    "tool", tool
-                            ));
-                            // 其后 text 另起一段
+                            if (tool.get("state") == null) {
+                                tool.put("state", "running");
+                            }
+                            Map<String, Object> toolSeg = new LinkedHashMap<>();
+                            toolSeg.put("type", "tool");
+                            toolSeg.put("tool", tool);
+                            segments.add(toolSeg);
                             segments.add(newSegmentText(""));
                             approval.set(null);
-                            emit(emitter, "tool_call", tool);
+                            publishEvent(conversationId, assistantMessageId, seq, "tool_call", tool, userId);
+                            flushNow = true;
                         }
                         case "tool_result" -> {
                             Map<String, Object> resultEvent = castMap(data);
@@ -287,14 +384,16 @@ public class AssistantMessageServiceImpl implements AssistantMessageService {
                                     && String.valueOf(ap.get("id")).equals(String.valueOf(resultEvent.get("id")))) {
                                 approval.set(null);
                             }
-                            emit(emitter, "tool_result", resultEvent);
+                            publishEvent(conversationId, assistantMessageId, seq, "tool_result", resultEvent, userId);
+                            flushNow = true;
                         }
                         case "approval_required" -> {
                             Map<String, Object> card = castMap(data);
                             approval.set(card);
                             ensureToolForApproval(segments, card);
                             status[0] = AWAITING;
-                            emit(emitter, "approval_required", card);
+                            publishEvent(conversationId, assistantMessageId, seq, "approval_required", card, userId);
+                            flushNow = true;
                         }
                         case "done" -> {
                             Map<String, Object> done = castMap(data);
@@ -303,23 +402,32 @@ public class AssistantMessageServiceImpl implements AssistantMessageService {
                             } else if (status[0] == GENERATING || status[0] == DONE) {
                                 status[0] = DONE;
                             }
-                            emit(emitter, "done", done.isEmpty() ? Map.of("stopped", false) : done);
+                            publishEvent(conversationId, assistantMessageId, seq, "done",
+                                    done.isEmpty() ? Map.of("stopped", false) : done, userId);
+                            flushNow = true;
                         }
                         case "error" -> {
                             status[0] = ERROR;
                             error[0] = data == null ? null : String.valueOf(data);
-                            emit(emitter, "error", error[0]);
+                            publishEvent(conversationId, assistantMessageId, seq, "error", error[0], userId);
+                            flushNow = true;
                         }
                         default -> {
                         }
                     }
-                    maybeFlush(ticks, conversationId, assistantMessageId, reasoning, text, segments, approval.get(),
-                            status[0] == AWAITING ? AWAITING : GENERATING, userId);
+                    int persistStatus = persistStatusOf(status[0]);
+                    if (flushNow) {
+                        save(conversationId, assistantMessageId, reasoning.toString(), text.toString(), segments,
+                                approval.get(), persistStatus, userId);
+                        ticks[0] = 0;
+                    } else {
+                        maybeFlush(ticks, conversationId, assistantMessageId, reasoning, text, segments, approval.get(),
+                                persistStatus, userId);
+                    }
                 }
 
                 @Override
                 public boolean cancelled() {
-                    // 仅用户显式 stop；浏览器断开 / 切页 abort 不取消算法任务
                     return stop.get();
                 }
             };
@@ -339,23 +447,49 @@ public class AssistantMessageServiceImpl implements AssistantMessageService {
             log.warn("[runAgentStream][对话({}) 转发失败]", conversationId, ex);
             status[0] = ERROR;
             error[0] = chinese ? "算法服务调用失败，请重试。" : "The algorithm service failed. Try again.";
-            emit(emitter, "error", error[0]);
+            coalescer.flush();
+            publishEvent(conversationId, assistantMessageId, seq, "error", error[0], userId);
         } finally {
+            coalescer.flush();
             save(conversationId, assistantMessageId, reasoning.toString(), text.toString(), segments, approval.get(),
                     status[0], userId);
-            if (status[0] != ERROR && status[0] != AWAITING) {
-                // done 已在流中发出；停止时补一条
-                if (status[0] == STOPPED) {
-                    emit(emitter, "done", Map.of("stopped", true));
-                }
+            if (status[0] == STOPPED) {
+                publishEvent(conversationId, assistantMessageId, seq, "done", Map.of("stopped", true), userId);
             }
             stops.remove(conversationId, stop);
-            try {
-                emitter.complete();
-            } catch (Exception ignored) {
-                // browser left — 任务已落库，客户端靠轮询续看
-            }
+            streamHub.complete(assistantMessageId);
         }
+    }
+
+    /** seq++ → 事件表 → 更新 stream_seq → Hub 广播 */
+    private void publishEvent(Long conversationId, Long messageId, AtomicLong seqCounter,
+                              String event, Object data, Long userId) {
+        if (seqCounter == null) {
+            return;
+        }
+        long seq = seqCounter.incrementAndGet();
+        String dataJson = JsonUtils.toJsonString(data);
+        try {
+            AssistantMessageEventDO row = new AssistantMessageEventDO();
+            row.setMessageId(messageId);
+            row.setConversationId(conversationId);
+            row.setSeq(seq);
+            row.setEvent(event);
+            row.setData(dataJson);
+            if (userId != null) {
+                row.setCreator(String.valueOf(userId));
+                row.setUpdater(String.valueOf(userId));
+            }
+            messageEventMapper.insert(row);
+
+            AssistantMessageDO upd = new AssistantMessageDO();
+            upd.setId(messageId);
+            upd.setStreamSeq(seq);
+            messageMapper.updateById(upd);
+        } catch (Exception ex) {
+            log.warn("[publishEvent][message({}) seq={} 落库失败]", messageId, seq, ex);
+        }
+        streamHub.publish(messageId, seq, event, dataJson);
     }
 
     private String ensureAgentSession(AssistantConversationDO conversation, String accessToken,
@@ -380,10 +514,19 @@ public class AssistantMessageServiceImpl implements AssistantMessageService {
     private void maybeFlush(int[] ticks, Long conversationId, Long messageId, StringBuilder reasoning,
                             StringBuilder content, List<Map<String, Object>> segments, Object approval,
                             int status, Long userId) {
-        if (++ticks[0] % 10 != 0) {
+        // 思考/正文节流：约每 5 个增量落一次，断连后续看少丢字
+        if (++ticks[0] % 5 != 0) {
             return;
         }
         save(conversationId, messageId, reasoning.toString(), content.toString(), segments, approval, status, userId);
+    }
+
+    /** done/error 按终态落库，避免结构 flush 把已完成又写成 GENERATING */
+    private static int persistStatusOf(int status) {
+        if (status == AWAITING || status == DONE || status == ERROR || status == STOPPED) {
+            return status;
+        }
+        return GENERATING;
     }
 
     private void save(Long conversationId, Long messageId, String reasoning, String content,
@@ -513,7 +656,10 @@ public class AssistantMessageServiceImpl implements AssistantMessageService {
         tool.put("write", true);
         tool.put("state", "running");
         tool.put("approval", card);
-        segments.add(Map.of("type", "tool", "tool", tool));
+        Map<String, Object> toolSeg = new LinkedHashMap<>();
+        toolSeg.put("type", "tool");
+        toolSeg.put("tool", tool);
+        segments.add(toolSeg);
     }
 
     @SuppressWarnings("unchecked")
@@ -547,6 +693,7 @@ public class AssistantMessageServiceImpl implements AssistantMessageService {
         resp.setStatus(message.getStatus());
         resp.setFiles(parseFiles(message.getFiles()));
         resp.setPayload(parsePayload(message.getPayload()));
+        resp.setStreamSeq(message.getStreamSeq() == null ? 0L : message.getStreamSeq());
         resp.setCreateTime(message.getCreateTime());
         return resp;
     }
@@ -567,14 +714,6 @@ public class AssistantMessageServiceImpl implements AssistantMessageService {
             return files == null ? List.of() : files;
         } catch (RuntimeException ex) {
             return List.of();
-        }
-    }
-
-    private void emit(SseEmitter emitter, String event, Object data) {
-        try {
-            emitter.send(SseEmitter.event().name(event).data(JsonUtils.toJsonString(data)));
-        } catch (Exception ignored) {
-            // connection gone; keep writing DB
         }
     }
 

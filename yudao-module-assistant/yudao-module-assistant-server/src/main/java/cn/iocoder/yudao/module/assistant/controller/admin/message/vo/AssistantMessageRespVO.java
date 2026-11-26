@@ -34,6 +34,9 @@ public class AssistantMessageRespVO {
     @Schema(description = "流式扩展：segments / approval")
     private Object payload;
 
+    @Schema(description = "当前流式事件最大序号，resume 时作 afterSeq", example = "12")
+    private Long streamSeq;
+
     @Schema(description = "创建时间", requiredMode = Schema.RequiredMode.REQUIRED)
     private LocalDateTime createTime;
 

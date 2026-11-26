@@ -50,5 +50,9 @@ public class AssistantMessageDO extends TenantBaseDO {
      * 流式扩展 JSON：segments / approval 等
      */
     private String payload;
+    /**
+     * 当前流式事件最大 seq（resume afterSeq）
+     */
+    private Long streamSeq;
 
 }

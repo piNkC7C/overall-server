@@ -15,6 +15,9 @@ public interface AssistantMessageService {
 
     SseEmitter decisionStream(AssistantDecisionReqVO reqVO, Long userId, String accessToken);
 
+    /** 断连后续订：重放 seq>afterSeq，若仍在生成则挂上进程内直播 */
+    SseEmitter resumeStream(Long conversationId, Long messageId, Long afterSeq, Long userId);
+
     void stopMy(Long conversationId, Long userId);
 
 }
