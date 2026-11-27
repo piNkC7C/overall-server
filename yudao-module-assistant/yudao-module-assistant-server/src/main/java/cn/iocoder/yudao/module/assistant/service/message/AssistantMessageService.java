@@ -11,9 +11,9 @@ public interface AssistantMessageService {
 
     List<AssistantMessageRespVO> getMyList(Long conversationId, Long userId);
 
-    SseEmitter sendStream(AssistantMessageSendReqVO reqVO, Long userId, String accessToken);
+    SseEmitter sendStream(AssistantMessageSendReqVO reqVO, Long userId);
 
-    SseEmitter decisionStream(AssistantDecisionReqVO reqVO, Long userId, String accessToken);
+    SseEmitter decisionStream(AssistantDecisionReqVO reqVO, Long userId);
 
     /** 断连后续订：重放 seq>afterSeq，若仍在生成则挂上进程内直播 */
     SseEmitter resumeStream(Long conversationId, Long messageId, Long afterSeq, Long userId);

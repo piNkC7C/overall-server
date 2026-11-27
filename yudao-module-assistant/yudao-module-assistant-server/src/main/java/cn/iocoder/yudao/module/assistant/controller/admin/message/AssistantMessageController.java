@@ -1,8 +1,6 @@
 package cn.iocoder.yudao.module.assistant.controller.admin.message;
 
 import cn.iocoder.yudao.framework.common.pojo.CommonResult;
-import cn.iocoder.yudao.framework.security.config.SecurityProperties;
-import cn.iocoder.yudao.framework.security.core.util.SecurityFrameworkUtils;
 import cn.iocoder.yudao.module.assistant.controller.admin.message.vo.AssistantDecisionReqVO;
 import cn.iocoder.yudao.module.assistant.controller.admin.message.vo.AssistantMessageRespVO;
 import cn.iocoder.yudao.module.assistant.controller.admin.message.vo.AssistantMessageSendReqVO;
@@ -11,7 +9,6 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.annotation.Resource;
-import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import org.springframework.http.MediaType;
@@ -37,8 +34,6 @@ public class AssistantMessageController {
 
     @Resource
     private AssistantMessageService messageService;
-    @Resource
-    private SecurityProperties securityProperties;
 
     @GetMapping("/my-list")
     @Operation(summary = "获得我的对话消息列表")
@@ -58,17 +53,17 @@ public class AssistantMessageController {
     @PostMapping(value = "/send-stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     @Operation(summary = "发送消息（流式）", description = "后端转发算法 messages，事件含 thinking/content/tool_*/approval_required/done/error")
     public SseEmitter sendStream(@Valid @RequestBody AssistantMessageSendReqVO reqVO,
-                                 HttpServletRequest request, HttpServletResponse response) {
+                                 HttpServletResponse response) {
         prepareSse(response);
-        return messageService.sendStream(reqVO, getLoginUserId(), resolveAccessToken(request));
+        return messageService.sendStream(reqVO, getLoginUserId());
     }
 
     @PostMapping(value = "/decision-stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     @Operation(summary = "确认/拒绝写操作（流式）", description = "后端转发算法 decision")
     public SseEmitter decisionStream(@Valid @RequestBody AssistantDecisionReqVO reqVO,
-                                     HttpServletRequest request, HttpServletResponse response) {
+                                     HttpServletResponse response) {
         prepareSse(response);
-        return messageService.decisionStream(reqVO, getLoginUserId(), resolveAccessToken(request));
+        return messageService.decisionStream(reqVO, getLoginUserId());
     }
 
     @GetMapping(value = "/resume-stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
@@ -87,11 +82,6 @@ public class AssistantMessageController {
     private void prepareSse(HttpServletResponse response) {
         response.setHeader("Cache-Control", "no-cache, no-transform");
         response.setHeader("X-Accel-Buffering", "no");
-    }
-
-    private String resolveAccessToken(HttpServletRequest request) {
-        return SecurityFrameworkUtils.obtainAuthorization(request,
-                securityProperties.getTokenHeader(), securityProperties.getTokenParameter());
     }
 
 }

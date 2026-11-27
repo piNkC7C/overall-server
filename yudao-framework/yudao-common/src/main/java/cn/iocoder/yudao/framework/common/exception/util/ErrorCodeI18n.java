@@ -173,6 +173,7 @@ public final class ErrorCodeI18n {
         ZH.put(1002020004, "授权范围过大");
         ZH.put(1002020005, "无效 redirect_uri: {}");
         ZH.put(1002020006, "无效 client_secret: {}");
+        ZH.put(1002020007, "默认 OAuth2 客户端不能禁用、删除或改名");
         ZH.put(1002021000, "client_id 不匹配");
         ZH.put(1002021001, "redirect_uri 不匹配");
         ZH.put(1002021002, "state 不匹配");
@@ -2006,6 +2007,7 @@ public final class ErrorCodeI18n {
         ZH.put(1070000000, "这个对话不存在。");
         ZH.put(1070001000, "请输入消息。");
         ZH.put(1070002000, "创建算法会话失败。");
+        ZH.put(1070003000, "无法为本次对话授权助手，请稍后重试。");
         ZH.put(1071000000, "监测项目不存在。");
         ZH.put(1071001000, "AI 监测算法服务未配置。");
         ZH.put(1071002000, "AI 监测算法调用失败。");

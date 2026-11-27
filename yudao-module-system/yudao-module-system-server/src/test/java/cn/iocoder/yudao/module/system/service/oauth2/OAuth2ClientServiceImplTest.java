@@ -12,8 +12,10 @@ import jakarta.annotation.Resource;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
 import org.springframework.context.annotation.Import;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import java.util.Collections;
+import java.util.List;
 
 import static cn.iocoder.yudao.framework.common.util.object.ObjectUtils.cloneIgnoreId;
 import static cn.iocoder.yudao.framework.test.core.util.AssertUtils.assertPojoEquals;
@@ -23,6 +25,8 @@ import static cn.iocoder.yudao.module.system.enums.ErrorCodeConstants.*;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 
 /**
  * {@link OAuth2ClientServiceImpl} 的单元测试类
@@ -37,6 +41,106 @@ public class OAuth2ClientServiceImplTest extends BaseDbUnitTest {
 
     @Resource
     private OAuth2ClientMapper oauth2ClientMapper;
+
+    @MockitoBean
+    private OAuth2TokenService oauth2TokenService;
+
+    @Test
+    public void testUpdateOAuth2Client_disable_revokeTokens() {
+        // mock 数据
+        OAuth2ClientDO db = randomPojo(OAuth2ClientDO.class).setClientId("agent-a")
+                .setStatus(CommonStatusEnum.ENABLE.getStatus());
+        oauth2ClientMapper.insert(db);
+        // 准备参数：保持 clientId，仅禁用
+        OAuth2ClientSaveReqVO reqVO = randomPojo(OAuth2ClientSaveReqVO.class, o -> {
+            o.setId(db.getId());
+            o.setClientId("agent-a");
+            o.setLogo(randomString());
+            o.setStatus(CommonStatusEnum.DISABLE.getStatus());
+        });
+
+        // 调用
+        oauth2ClientService.updateOAuth2Client(reqVO);
+        // 断言
+        verify(oauth2TokenService).removeAccessTokenByClientId("agent-a");
+    }
+
+    @Test
+    public void testUpdateOAuth2Client_enabledAndSameId_keepTokens() {
+        // mock 数据
+        OAuth2ClientDO db = randomPojo(OAuth2ClientDO.class).setClientId("agent-b")
+                .setStatus(CommonStatusEnum.ENABLE.getStatus());
+        oauth2ClientMapper.insert(db);
+        // 准备参数
+        OAuth2ClientSaveReqVO reqVO = randomPojo(OAuth2ClientSaveReqVO.class, o -> {
+            o.setId(db.getId());
+            o.setClientId("agent-b");
+            o.setLogo(randomString());
+            o.setStatus(CommonStatusEnum.ENABLE.getStatus());
+        });
+
+        // 调用
+        oauth2ClientService.updateOAuth2Client(reqVO);
+        // 断言
+        verify(oauth2TokenService, never()).removeAccessTokenByClientId("agent-b");
+    }
+
+    @Test
+    public void testUpdateOAuth2Client_defaultLocked() {
+        // mock 数据
+        OAuth2ClientDO db = randomPojo(OAuth2ClientDO.class).setClientId("default")
+                .setStatus(CommonStatusEnum.ENABLE.getStatus());
+        oauth2ClientMapper.insert(db);
+        // 准备参数：禁用默认客户端
+        OAuth2ClientSaveReqVO reqVO = randomPojo(OAuth2ClientSaveReqVO.class, o -> {
+            o.setId(db.getId());
+            o.setClientId("default");
+            o.setLogo(randomString());
+            o.setStatus(CommonStatusEnum.DISABLE.getStatus());
+        });
+
+        // 调用，并断言
+        assertServiceException(() -> oauth2ClientService.updateOAuth2Client(reqVO), OAUTH2_CLIENT_DEFAULT_LOCKED);
+        verify(oauth2TokenService, never()).removeAccessTokenByClientId("default");
+    }
+
+    @Test
+    public void testDeleteOAuth2Client_revokeTokens() {
+        // mock 数据
+        OAuth2ClientDO db = randomPojo(OAuth2ClientDO.class).setClientId("agent-c");
+        oauth2ClientMapper.insert(db);
+
+        // 调用
+        oauth2ClientService.deleteOAuth2Client(db.getId());
+        // 断言
+        assertNull(oauth2ClientMapper.selectById(db.getId()));
+        verify(oauth2TokenService).removeAccessTokenByClientId("agent-c");
+    }
+
+    @Test
+    public void testDeleteOAuth2Client_defaultLocked() {
+        // mock 数据
+        OAuth2ClientDO db = randomPojo(OAuth2ClientDO.class).setClientId("default");
+        oauth2ClientMapper.insert(db);
+
+        // 调用，并断言
+        assertServiceException(() -> oauth2ClientService.deleteOAuth2Client(db.getId()), OAUTH2_CLIENT_DEFAULT_LOCKED);
+        assertNotNull(oauth2ClientMapper.selectById(db.getId()));
+    }
+
+    @Test
+    public void testDeleteOAuth2ClientList_defaultLocked() {
+        // mock 数据
+        OAuth2ClientDO normal = randomPojo(OAuth2ClientDO.class).setClientId("agent-d");
+        oauth2ClientMapper.insert(normal);
+        OAuth2ClientDO def = randomPojo(OAuth2ClientDO.class).setClientId("default");
+        oauth2ClientMapper.insert(def);
+
+        // 调用，并断言：整批不执行
+        assertServiceException(() -> oauth2ClientService.deleteOAuth2ClientList(List.of(normal.getId(), def.getId())),
+                OAUTH2_CLIENT_DEFAULT_LOCKED);
+        assertNotNull(oauth2ClientMapper.selectById(normal.getId()));
+    }
 
     @Test
     public void testCreateOAuth2Client_success() {

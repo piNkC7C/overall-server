@@ -68,6 +68,8 @@ public class AssistantMessageServiceImpl implements AssistantMessageService {
     private AssistantAlgorithmClient algorithmClient;
     @Resource
     private AssistantStreamHub streamHub;
+    @Resource
+    private AssistantAgentTokenIssuer agentTokenIssuer;
 
     private final ExecutorService executor = Executors.newCachedThreadPool(runnable -> {
         Thread thread = new Thread(runnable, "assistant-stream");
@@ -111,7 +113,7 @@ public class AssistantMessageServiceImpl implements AssistantMessageService {
     }
 
     @Override
-    public SseEmitter sendStream(AssistantMessageSendReqVO reqVO, Long userId, String accessToken) {
+    public SseEmitter sendStream(AssistantMessageSendReqVO reqVO, Long userId) {
         String content = StrUtil.trim(reqVO.getContent());
         if (StrUtil.isEmpty(content)) {
             throw exception(MESSAGE_REQUIRED);
@@ -121,95 +123,121 @@ public class AssistantMessageServiceImpl implements AssistantMessageService {
         boolean chinese = AlgorithmHttpClient.isChineseLocale();
         Long tenantId = TenantContextHolder.getTenantId();
         AssistantConversationDO conversation = prepareConversation(reqVO.getConversationId(), userId, content);
-        String agentSessionId = ensureAgentSession(conversation, accessToken, tenantId, chinese);
-        Long conversationId = conversation.getId();
-        log.info("[sendStream][conversation({}) language={}]", conversationId, lang);
+        // 算法凭证：本次流专用 token，流结束撤销；签发失败直接报错，不回退用户 token
+        String agentToken = agentTokenIssuer.issue(userId);
+        try {
+            String agentSessionId = ensureAgentSession(conversation, agentToken, tenantId, chinese);
+            Long conversationId = conversation.getId();
+            log.info("[sendStream][conversation({}) language={}]", conversationId, lang);
 
-        AtomicBoolean stop = armStop(conversationId);
-        messageMapper.stopGenerating(conversationId);
+            AtomicBoolean stop = armStop(conversationId);
+            messageMapper.stopGenerating(conversationId);
 
-        AssistantMessageDO userMessage = new AssistantMessageDO();
-        userMessage.setConversationId(conversationId);
-        userMessage.setUserId(userId);
-        userMessage.setRole(USER);
-        userMessage.setContent(content);
-        userMessage.setStatus(DONE);
-        userMessage.setFiles(toJson(reqVO.getFiles()));
-        messageMapper.insert(userMessage);
+            AssistantMessageDO userMessage = new AssistantMessageDO();
+            userMessage.setConversationId(conversationId);
+            userMessage.setUserId(userId);
+            userMessage.setRole(USER);
+            userMessage.setContent(content);
+            userMessage.setStatus(DONE);
+            userMessage.setFiles(toJson(reqVO.getFiles()));
+            messageMapper.insert(userMessage);
 
-        AssistantMessageDO assistantMessage = new AssistantMessageDO();
-        assistantMessage.setConversationId(conversationId);
-        assistantMessage.setUserId(userId);
-        assistantMessage.setRole(ASSISTANT);
-        assistantMessage.setContent("");
-        assistantMessage.setReasoning("");
-        assistantMessage.setStatus(GENERATING);
-        assistantMessage.setPayload(JsonUtils.toJsonString(Map.of("segments", List.of())));
-        assistantMessage.setStreamSeq(0L);
-        messageMapper.insert(assistantMessage);
-        // 客户端可随时断开 SSE；任务继续写库 + Hub 广播，靠 resume-stream / 轮询续看
-        conversationService.syncRunState(conversationId, AssistantConversationRunStatusEnum.GENERATING, false);
+            AssistantMessageDO assistantMessage = new AssistantMessageDO();
+            assistantMessage.setConversationId(conversationId);
+            assistantMessage.setUserId(userId);
+            assistantMessage.setRole(ASSISTANT);
+            assistantMessage.setContent("");
+            assistantMessage.setReasoning("");
+            assistantMessage.setStatus(GENERATING);
+            assistantMessage.setPayload(JsonUtils.toJsonString(Map.of("segments", List.of())));
+            assistantMessage.setStreamSeq(0L);
+            messageMapper.insert(assistantMessage);
+            // 客户端可随时断开 SSE；任务继续写库 + Hub 广播，靠 resume-stream / 轮询续看
+            conversationService.syncRunState(conversationId, AssistantConversationRunStatusEnum.GENERATING, false);
 
-        SseEmitter emitter = new SseEmitter(0L);
-        streamHub.open(assistantMessage.getId());
-        streamHub.subscribe(assistantMessage.getId(), emitter);
-        Runnable task = () -> runAgentStream(conversationId, userMessage.getId(), assistantMessage.getId(),
-                userId, stop, chinese, lang, accessToken, tenantId, agentSessionId, true, content, null);
-        executor.execute(() -> {
-            if (tenantId != null) {
-                TenantUtils.execute(tenantId, task);
-            } else {
-                task.run();
-            }
-        });
-        return emitter;
+            SseEmitter emitter = new SseEmitter(0L);
+            streamHub.open(assistantMessage.getId());
+            streamHub.subscribe(assistantMessage.getId(), emitter);
+            Runnable task = () -> {
+                try {
+                    runAgentStream(conversationId, userMessage.getId(), assistantMessage.getId(),
+                            userId, stop, chinese, lang, agentToken, tenantId, agentSessionId, true, content, null);
+                } finally {
+                    agentTokenIssuer.revoke(agentToken);
+                }
+            };
+            executor.execute(() -> {
+                if (tenantId != null) {
+                    TenantUtils.execute(tenantId, task);
+                } else {
+                    task.run();
+                }
+            });
+            return emitter;
+        } catch (RuntimeException ex) {
+            // 任务未交给执行器，这里负责撤销
+            agentTokenIssuer.revoke(agentToken);
+            throw ex;
+        }
     }
 
     @Override
-    public SseEmitter decisionStream(AssistantDecisionReqVO reqVO, Long userId, String accessToken) {
+    public SseEmitter decisionStream(AssistantDecisionReqVO reqVO, Long userId) {
         String lang = AlgorithmHttpClient.resolveAssistantLanguage();
         boolean chinese = AlgorithmHttpClient.isChineseLocale();
         Long tenantId = TenantContextHolder.getTenantId();
         AssistantConversationDO conversation = conversationService.validateMy(reqVO.getConversationId(), userId);
-        String agentSessionId = ensureAgentSession(conversation, accessToken, tenantId, chinese);
-        AssistantMessageDO assistantMessage = messageMapper.selectById(reqVO.getMessageId());
-        if (assistantMessage == null
-                || !conversation.getId().equals(assistantMessage.getConversationId())
-                || !ASSISTANT.equals(assistantMessage.getRole())) {
-            throw exception(MESSAGE_REQUIRED);
-        }
-        log.info("[decisionStream][conversation({}) language={}]", conversation.getId(), lang);
-
-        AtomicBoolean stop = armStop(conversation.getId());
-        assistantMessage.setStatus(GENERATING);
-        messageMapper.updateById(assistantMessage);
-        conversationService.syncRunState(conversation.getId(), AssistantConversationRunStatusEnum.GENERATING, false);
-
-        Map<String, Object> body = new LinkedHashMap<>();
-        body.put("approve", Boolean.TRUE.equals(reqVO.getApprove()));
-        if (Boolean.TRUE.equals(reqVO.getApprove()) && reqVO.getArgs() != null) {
-            body.put("args", reqVO.getArgs());
-        }
-        if (!Boolean.TRUE.equals(reqVO.getApprove()) && StrUtil.isNotBlank(reqVO.getFeedback())) {
-            body.put("feedback", reqVO.getFeedback());
-        }
-
-        SseEmitter emitter = new SseEmitter(0L);
-        Long conversationId = conversation.getId();
-        Long assistantMessageId = assistantMessage.getId();
-        long startSeq = assistantMessage.getStreamSeq() == null ? 0L : assistantMessage.getStreamSeq();
-        streamHub.open(assistantMessageId, startSeq);
-        streamHub.subscribe(assistantMessageId, emitter);
-        Runnable task = () -> runAgentStream(conversationId, null, assistantMessageId,
-                userId, stop, chinese, lang, accessToken, tenantId, agentSessionId, false, null, body);
-        executor.execute(() -> {
-            if (tenantId != null) {
-                TenantUtils.execute(tenantId, task);
-            } else {
-                task.run();
+        String agentToken = agentTokenIssuer.issue(userId);
+        try {
+            String agentSessionId = ensureAgentSession(conversation, agentToken, tenantId, chinese);
+            AssistantMessageDO assistantMessage = messageMapper.selectById(reqVO.getMessageId());
+            if (assistantMessage == null
+                    || !conversation.getId().equals(assistantMessage.getConversationId())
+                    || !ASSISTANT.equals(assistantMessage.getRole())) {
+                throw exception(MESSAGE_REQUIRED);
             }
-        });
-        return emitter;
+            log.info("[decisionStream][conversation({}) language={}]", conversation.getId(), lang);
+
+            AtomicBoolean stop = armStop(conversation.getId());
+            assistantMessage.setStatus(GENERATING);
+            messageMapper.updateById(assistantMessage);
+            conversationService.syncRunState(conversation.getId(), AssistantConversationRunStatusEnum.GENERATING, false);
+
+            Map<String, Object> body = new LinkedHashMap<>();
+            body.put("approve", Boolean.TRUE.equals(reqVO.getApprove()));
+            if (Boolean.TRUE.equals(reqVO.getApprove()) && reqVO.getArgs() != null) {
+                body.put("args", reqVO.getArgs());
+            }
+            if (!Boolean.TRUE.equals(reqVO.getApprove()) && StrUtil.isNotBlank(reqVO.getFeedback())) {
+                body.put("feedback", reqVO.getFeedback());
+            }
+
+            SseEmitter emitter = new SseEmitter(0L);
+            Long conversationId = conversation.getId();
+            Long assistantMessageId = assistantMessage.getId();
+            long startSeq = assistantMessage.getStreamSeq() == null ? 0L : assistantMessage.getStreamSeq();
+            streamHub.open(assistantMessageId, startSeq);
+            streamHub.subscribe(assistantMessageId, emitter);
+            Runnable task = () -> {
+                try {
+                    runAgentStream(conversationId, null, assistantMessageId,
+                            userId, stop, chinese, lang, agentToken, tenantId, agentSessionId, false, null, body);
+                } finally {
+                    agentTokenIssuer.revoke(agentToken);
+                }
+            };
+            executor.execute(() -> {
+                if (tenantId != null) {
+                    TenantUtils.execute(tenantId, task);
+                } else {
+                    task.run();
+                }
+            });
+            return emitter;
+        } catch (RuntimeException ex) {
+            agentTokenIssuer.revoke(agentToken);
+            throw ex;
+        }
     }
 
     @Override

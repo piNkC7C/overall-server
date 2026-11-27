@@ -19,19 +19,18 @@ public class OAuth2ClientSaveReqVO {
     private Long id;
 
     @Schema(description = "客户端编号", requiredMode = Schema.RequiredMode.REQUIRED, example = "tudou")
-    @NotNull(message = "Client code is required.")
+    @NotEmpty(message = "Client code is required.")
     private String clientId;
 
     @Schema(description = "客户端密钥", requiredMode = Schema.RequiredMode.REQUIRED, example = "fan")
-    @NotNull(message = "Client secret is required.")
+    @NotEmpty(message = "Client secret is required.")
     private String secret;
 
     @Schema(description = "应用名", requiredMode = Schema.RequiredMode.REQUIRED, example = "Potato.")
     @NotNull(message = "App name is required.")
     private String name;
 
-    @Schema(description = "应用图标", requiredMode = Schema.RequiredMode.REQUIRED, example = "https://www.iocoder.cn/xx.png")
-    @NotNull(message = "App icon is required.")
+    @Schema(description = "应用图标，可为空（仅 SSO 授权页展示）", example = "https://www.iocoder.cn/xx.png")
     @URL(message = "App icon Address is invalid.")
     private String logo;
 

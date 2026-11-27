@@ -81,6 +81,14 @@ public interface OAuth2TokenService {
     void removeAccessToken(Long userId, Integer userType);
 
     /**
+     * 移除某个客户端签发的全部令牌（含各租户）
+     * 注意：客户端被禁用、删除、改名时调用，避免已签发的令牌继续有效
+     *
+     * @param clientId 客户端编号
+     */
+    void removeAccessTokenByClientId(String clientId);
+
+    /**
      * 获得访问令牌分页
      *
      * @param reqVO 请求

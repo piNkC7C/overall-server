@@ -301,6 +301,30 @@ public class OAuth2TokenServiceImplTest extends BaseDbAndRedisUnitTest {
         assertNull(oauth2AccessTokenRedisDAO.get(accessTokenDO.getAccessToken()));
     }
 
+    @Test
+    public void testRemoveAccessTokenByClientId_success() {
+        // mock 数据：目标客户端（含另一租户）与其他客户端各一条
+        OAuth2AccessTokenDO target = randomPojo(OAuth2AccessTokenDO.class, o -> o.setClientId("agent-x")
+                .setExpiresTime(LocalDateTime.now().plusDays(1).withNano(0)));
+        oauth2AccessTokenMapper.insert(target);
+        oauth2RefreshTokenMapper.insert(randomPojo(OAuth2RefreshTokenDO.class, o -> o.setClientId("agent-x")
+                .setRefreshToken(target.getRefreshToken())));
+        OAuth2AccessTokenDO other = randomPojo(OAuth2AccessTokenDO.class, o -> o.setClientId("agent-y")
+                .setExpiresTime(LocalDateTime.now().plusDays(1).withNano(0)));
+        oauth2AccessTokenMapper.insert(other);
+        oauth2RefreshTokenMapper.insert(randomPojo(OAuth2RefreshTokenDO.class, o -> o.setClientId("agent-y")
+                .setRefreshToken(other.getRefreshToken())));
+
+        // 调用
+        oauth2TokenService.removeAccessTokenByClientId("agent-x");
+
+        // 断言：目标被清掉，其他客户端不受影响
+        assertNull(oauth2AccessTokenMapper.selectByAccessToken(target.getAccessToken()));
+        assertNull(oauth2RefreshTokenMapper.selectByRefreshToken(target.getRefreshToken()));
+        assertNull(oauth2AccessTokenRedisDAO.get(target.getAccessToken()));
+        assertNotNull(oauth2AccessTokenMapper.selectByAccessToken(other.getAccessToken()));
+        assertNotNull(oauth2RefreshTokenMapper.selectByRefreshToken(other.getRefreshToken()));
+    }
 
     @Test
     public void testGetAccessTokenPage() {

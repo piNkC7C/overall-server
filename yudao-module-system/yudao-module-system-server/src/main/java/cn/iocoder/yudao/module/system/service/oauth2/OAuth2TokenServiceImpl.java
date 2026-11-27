@@ -172,6 +172,26 @@ public class OAuth2TokenServiceImpl implements OAuth2TokenService {
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void removeAccessTokenByClientId(String clientId) {
+        // 客户端不分租户，令牌分租户，这里要忽略租户才能清干净
+        TenantUtils.executeIgnore(() -> {
+            List<OAuth2AccessTokenDO> accessTokens = oauth2AccessTokenMapper.selectListByClientId(clientId);
+            if (CollUtil.isNotEmpty(accessTokens)) {
+                oauth2AccessTokenMapper.deleteByIds(convertSet(accessTokens, OAuth2AccessTokenDO::getId));
+                oauth2AccessTokenRedisDAO.deleteList(convertSet(accessTokens, OAuth2AccessTokenDO::getAccessToken));
+                // 刷新令牌也可能被当作访问令牌缓存（见 getAccessToken）
+                oauth2AccessTokenRedisDAO.deleteList(convertSet(accessTokens, OAuth2AccessTokenDO::getRefreshToken));
+            }
+            List<OAuth2RefreshTokenDO> refreshTokens = oauth2RefreshTokenMapper.selectListByClientId(clientId);
+            if (CollUtil.isNotEmpty(refreshTokens)) {
+                oauth2RefreshTokenMapper.deleteByIds(convertSet(refreshTokens, OAuth2RefreshTokenDO::getId));
+                oauth2AccessTokenRedisDAO.deleteList(convertSet(refreshTokens, OAuth2RefreshTokenDO::getRefreshToken));
+            }
+        });
+    }
+
+    @Override
     public PageResult<OAuth2AccessTokenDO> getAccessTokenPage(OAuth2AccessTokenPageReqVO reqVO) {
         return oauth2AccessTokenMapper.selectPage(reqVO);
     }

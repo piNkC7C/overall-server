@@ -142,6 +142,7 @@ public interface ErrorCodeConstants {
     ErrorCode OAUTH2_CLIENT_SCOPE_OVER = new ErrorCode(1_002_020_004, "The requested scope is too broad.");
     ErrorCode OAUTH2_CLIENT_REDIRECT_URI_NOT_MATCH = new ErrorCode(1_002_020_005, "Invalid redirect_uri: {}");
     ErrorCode OAUTH2_CLIENT_CLIENT_SECRET_ERROR = new ErrorCode(1_002_020_006, "Invalid client_secret: {}");
+    ErrorCode OAUTH2_CLIENT_DEFAULT_LOCKED = new ErrorCode(1_002_020_007, "The default OAuth2 client cannot be disabled, deleted, or renamed.");
 
     // ========== OAuth2 授权 1-002-021-000 =========
     ErrorCode OAUTH2_GRANT_CLIENT_ID_MISMATCH = new ErrorCode(1_002_021_000, "The client_id does not match.");
