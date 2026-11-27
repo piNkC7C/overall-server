@@ -222,7 +222,7 @@ public class BpmTaskSignFlowableTest extends BaseFlowableUnitTest {
         assertEquals(BpmTaskStatusEnum.REJECT.getStatus(), getTaskStatus(childTask.getId()));
         assertEquals(BpmTaskStatusEnum.REJECT.getStatus(), getTaskStatus(task1.getId()));
         verify(commentService).createComment(eq(task1.getId()), eq(processInstanceId),
-                eq(BpmCommentTypeEnum.REJECT), eq("加签任务不通过"));
+                eq(BpmCommentTypeEnum.REJECT), eq("Add-sign task was not approved"));
         assertProcessInstanceRejected(processInstanceId);
     }
 

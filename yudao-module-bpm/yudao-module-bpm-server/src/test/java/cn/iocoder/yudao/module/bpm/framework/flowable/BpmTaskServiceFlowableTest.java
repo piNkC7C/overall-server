@@ -225,7 +225,7 @@ public class BpmTaskServiceFlowableTest extends BaseFlowableUnitTest {
         assertNull(processInstanceService.getProcessInstance(processInstanceId));
         assertEquals(BpmProcessInstanceStatusEnum.REJECT.getStatus(), getHistoricProcessVariable(processInstanceId,
                 BpmnVariableConstants.PROCESS_INSTANCE_VARIABLE_STATUS));
-        assertEquals("审批不通过任务，原因：不同意", getHistoricProcessVariable(processInstanceId,
+        assertEquals(BpmReasonEnum.REJECT_TASK.format("不同意"), getHistoricProcessVariable(processInstanceId,
                 BpmnVariableConstants.PROCESS_INSTANCE_VARIABLE_REASON));
     }
 
@@ -269,9 +269,9 @@ public class BpmTaskServiceFlowableTest extends BaseFlowableUnitTest {
         // 断言：加签任务、根任务都标记为不通过，流程实例不通过并结束
         assertTaskStatus(childTask.getId(), BpmTaskStatusEnum.REJECT.getStatus(), "不同意");
         assertTaskStatus(task1.getId(), BpmTaskStatusEnum.REJECT.getStatus(),
-                BpmCommentTypeEnum.REJECT.formatComment("加签任务不通过"));
+                BpmCommentTypeEnum.REJECT.formatComment("Add-sign task was not approved"));
         verify(commentService).createComment(eq(task1.getId()), eq(processInstanceId),
-                eq(BpmCommentTypeEnum.REJECT), eq("加签任务不通过"));
+                eq(BpmCommentTypeEnum.REJECT), eq("Add-sign task was not approved"));
         assertNull(processInstanceService.getProcessInstance(processInstanceId));
         assertEquals(BpmProcessInstanceStatusEnum.REJECT.getStatus(), getHistoricProcessVariable(processInstanceId,
                 BpmnVariableConstants.PROCESS_INSTANCE_VARIABLE_STATUS));
@@ -453,7 +453,7 @@ public class BpmTaskServiceFlowableTest extends BaseFlowableUnitTest {
         assertEquals(1, childTasks.size());
         assertEquals("2", childTasks.get(0).getAssignee());
         verify(commentService).createComment(eq(task1.getId()), eq(processInstanceId),
-                eq(BpmCommentTypeEnum.ADD_SIGN), eq("用户1"), eq("向前加签"), eq("用户2"), eq("加签"));
+                eq(BpmCommentTypeEnum.ADD_SIGN), eq("用户1"), eq(BpmTaskSignTypeEnum.BEFORE.getName()), eq("用户2"), eq("加签"));
 
         // 调用：用户 2 审批子任务
         bpmTaskService.approveTask(2L, new BpmTaskApproveReqVO().setId(childTasks.get(0).getId()).setReason("同意"));
@@ -506,7 +506,7 @@ public class BpmTaskServiceFlowableTest extends BaseFlowableUnitTest {
         // 调用，并断言异常
         assertServiceException(() -> bpmTaskService.createSignTask(1L, new BpmTaskSignCreateReqVO().setId(task1.getId())
                         .setType(BpmTaskSignTypeEnum.BEFORE.getType()).setUserIds(Set.of(3L)).setReason("加签")),
-                TASK_SIGN_CREATE_TYPE_ERROR, "向后加签", "向前加签");
+                TASK_SIGN_CREATE_TYPE_ERROR, BpmTaskSignTypeEnum.AFTER.getName(), BpmTaskSignTypeEnum.BEFORE.getName());
     }
 
     @Test
@@ -609,9 +609,9 @@ public class BpmTaskServiceFlowableTest extends BaseFlowableUnitTest {
         // 调用
         bpmTaskService.withdrawTask(1L, task1.getId());
         // 断言：task2 被取消，流程回到 task1
-        assertTaskStatus(task2.getId(), BpmTaskStatusEnum.CANCEL.getStatus(), "前一任务撤回，系统自动取消");
+        assertTaskStatus(task2.getId(), BpmTaskStatusEnum.CANCEL.getStatus(), BpmReasonEnum.CANCEL_BY_WITHDRAW.getReason());
         verify(commentService).createComment(eq(task2.getId()), eq(processInstanceId),
-                eq(BpmCommentTypeEnum.CANCEL), eq("前一节点撤回"));
+                eq(BpmCommentTypeEnum.CANCEL), eq("Withdrawn by the previous node"));
         assertEquals("task1", getRunningTask(processInstanceId).getTaskDefinitionKey());
     }
 
@@ -660,7 +660,7 @@ public class BpmTaskServiceFlowableTest extends BaseFlowableUnitTest {
         // 调用
         bpmTaskService.moveTaskToEnd(processInstanceId, "结束流程");
         // 断言：运行中的任务被取消，流程实例结束
-        assertTaskStatus(task1.getId(), BpmTaskStatusEnum.CANCEL.getStatus(), "系统自动取消");
+        assertTaskStatus(task1.getId(), BpmTaskStatusEnum.CANCEL.getStatus(), BpmReasonEnum.CANCEL_BY_SYSTEM.getReason());
         assertNull(processInstanceService.getProcessInstance(processInstanceId));
     }
 
@@ -676,8 +676,8 @@ public class BpmTaskServiceFlowableTest extends BaseFlowableUnitTest {
         // 调用
         bpmTaskService.moveTaskToEnd(processInstanceId, "结束流程");
         // 断言：父任务、子任务都被取消，流程实例结束
-        assertTaskStatus(task1.getId(), BpmTaskStatusEnum.CANCEL.getStatus(), "系统自动取消");
-        assertTaskStatus(childTask.getId(), BpmTaskStatusEnum.CANCEL.getStatus(), "系统自动取消");
+        assertTaskStatus(task1.getId(), BpmTaskStatusEnum.CANCEL.getStatus(), BpmReasonEnum.CANCEL_BY_SYSTEM.getReason());
+        assertTaskStatus(childTask.getId(), BpmTaskStatusEnum.CANCEL.getStatus(), BpmReasonEnum.CANCEL_BY_SYSTEM.getReason());
         assertNull(processInstanceService.getProcessInstance(processInstanceId));
         assertNull(bpmTaskService.getTask(childTask.getId()));
     }
@@ -876,11 +876,11 @@ public class BpmTaskServiceFlowableTest extends BaseFlowableUnitTest {
         bpmTaskService.rejectTask(1L, new BpmTaskRejectReqVO().setId(task1.getId()).setReason("不同意"));
         // 断言：流程完成回调发送不通过消息、状态事件，且不会误发通过消息
         verify(messageService).sendMessageWhenProcessInstanceReject(argThat(reqDTO ->
-                processInstanceId.equals(reqDTO.getProcessInstanceId()) && "审批不通过任务，原因：不同意".equals(reqDTO.getReason())));
+                processInstanceId.equals(reqDTO.getProcessInstanceId()) && BpmReasonEnum.REJECT_TASK.format("不同意").equals(reqDTO.getReason())));
         verify(messageService, never()).sendMessageWhenProcessInstanceApprove(any());
         BpmProcessInstanceStatusEvent event = getProcessInstanceStatusEvent(processInstanceId);
         assertEquals(BpmProcessInstanceStatusEnum.REJECT.getStatus(), event.getStatus());
-        assertEquals("审批不通过任务，原因：不同意", event.getReason());
+        assertEquals(BpmReasonEnum.REJECT_TASK.format("不同意"), event.getReason());
     }
 
     @Test

@@ -46,6 +46,7 @@ class NotifySendServiceImplTest extends BaseMockitoUnitTest {
             o.setStatus(CommonStatusEnum.ENABLE.getStatus());
             o.setContent("验证码为{code}, 操作为{op}");
             o.setParams(Lists.newArrayList("code", "op"));
+            o.setRoute(null); // 无跳转地址时参数原样透传
         });
         when(notifyTemplateService.getNotifyTemplateByCodeFromCache(eq(templateCode))).thenReturn(template);
         String content = randomString();
@@ -74,6 +75,7 @@ class NotifySendServiceImplTest extends BaseMockitoUnitTest {
             o.setStatus(CommonStatusEnum.ENABLE.getStatus());
             o.setContent("验证码为{code}, 操作为{op}");
             o.setParams(Lists.newArrayList("code", "op"));
+            o.setRoute(null); // 无跳转地址时参数原样透传
         });
         when(notifyTemplateService.getNotifyTemplateByCodeFromCache(eq(templateCode))).thenReturn(template);
         String content = randomString();
@@ -106,6 +108,7 @@ class NotifySendServiceImplTest extends BaseMockitoUnitTest {
             o.setStatus(CommonStatusEnum.ENABLE.getStatus());
             o.setContent("验证码为{code}, 操作为{op}");
             o.setParams(Lists.newArrayList("code", "op"));
+            o.setRoute(null); // 无跳转地址时参数原样透传
         });
         when(notifyTemplateService.getNotifyTemplateByCodeFromCache(eq(templateCode))).thenReturn(template);
         String content = randomString();
@@ -138,6 +141,7 @@ class NotifySendServiceImplTest extends BaseMockitoUnitTest {
             o.setStatus(CommonStatusEnum.DISABLE.getStatus());
             o.setContent("验证码为{code}, 操作为{op}");
             o.setParams(Lists.newArrayList("code", "op"));
+            o.setRoute(null); // 无跳转地址时参数原样透传
         });
         when(notifyTemplateService.getNotifyTemplateByCodeFromCache(eq(templateCode))).thenReturn(template);
 
@@ -202,7 +206,7 @@ class NotifySendServiceImplTest extends BaseMockitoUnitTest {
                 () -> notifySendService.sendBatchNotify(null, null, null, null, null)
         );
         // 断言
-        assertEquals("暂时不支持该操作，感兴趣可以实现该功能哟！", exception.getMessage());
+        assertEquals("This action is not supported yet.", exception.getMessage());
     }
 
 }

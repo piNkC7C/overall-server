@@ -163,7 +163,7 @@ public class SocialClientServiceImplTest extends BaseDbUnitTest {
         // 调用并断言
         assertServiceException(
                 () -> socialClientService.getAuthUser(socialType, userType, code, state),
-                SOCIAL_USER_AUTH_FAILURE, "未获取到用户标识");
+                SOCIAL_USER_AUTH_FAILURE, "User identity was not found");
     }
 
     @Test
@@ -184,7 +184,7 @@ public class SocialClientServiceImplTest extends BaseDbUnitTest {
         // 调用并断言
         assertServiceException(
                 () -> socialClientService.getAuthUser(socialType, userType, code, state),
-                SOCIAL_USER_AUTH_FAILURE, "未获取到用户标识");
+                SOCIAL_USER_AUTH_FAILURE, "User identity was not found");
     }
 
     @Test

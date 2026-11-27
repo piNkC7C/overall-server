@@ -1,5 +1,6 @@
 package cn.iocoder.yudao.module.infra.service.codegen.inner;
 
+import cn.hutool.core.util.StrUtil;
 import cn.iocoder.yudao.framework.common.exception.ServiceException;
 import cn.iocoder.yudao.module.infra.dal.dataobject.codegen.CodegenColumnDO;
 import cn.iocoder.yudao.module.infra.dal.dataobject.codegen.CodegenTableDO;
@@ -14,6 +15,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
+import static cn.iocoder.yudao.module.infra.enums.ErrorCodeConstants.CODEGEN_MASTER_TABLE_FIELD_DUPLICATE;
+import static cn.iocoder.yudao.module.infra.enums.ErrorCodeConstants.CODEGEN_MASTER_TABLE_NAME_DUPLICATE;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -181,7 +184,7 @@ public class CodegenEngineUniappTest extends CodegenEngineAbstractTest {
                 () -> codegenEngine.execute(DbType.MYSQL, table, columns,
                         Arrays.asList(crmItemTable, erpItemTable), Arrays.asList(crmItemColumns, erpItemColumns)));
         // 断言
-        assertTrue(exception.getMessage().contains("主子表规范化类名(OrderItem)重复"));
+        assertTrue(exception.getMessage().contains(StrUtil.format(CODEGEN_MASTER_TABLE_NAME_DUPLICATE.getMsg(), "OrderItem")));
     }
 
     @Test
@@ -203,7 +206,7 @@ public class CodegenEngineUniappTest extends CodegenEngineAbstractTest {
         ServiceException exception = assertThrows(ServiceException.class,
                 () -> codegenEngine.execute(DbType.MYSQL, table, columns,
                         Arrays.asList(crmItemTable, erpItemTable), Arrays.asList(crmItemColumns, erpItemColumns)));
-        assertTrue(exception.getMessage().contains("主子表规范化类名(OrderItem)重复"));
+        assertTrue(exception.getMessage().contains(StrUtil.format(CODEGEN_MASTER_TABLE_NAME_DUPLICATE.getMsg(), "OrderItem")));
     }
 
     @Test
@@ -261,7 +264,7 @@ public class CodegenEngineUniappTest extends CodegenEngineAbstractTest {
         IllegalStateException exception = assertThrows(IllegalStateException.class,
                 () -> CodegenEngine.registerGeneratedSource(generatedSources, "same.vue", "form_sub.vm", bindingMap));
         // 断言
-        assertTrue(exception.getMessage().contains("生成文件路径重复：same.vue"));
+        assertTrue(exception.getMessage().contains("Duplicate generated file path: same.vue"));
         assertTrue(exception.getMessage().contains("form_sub.vm[subIndex=0]"));
         assertTrue(exception.getMessage().contains("form_sub.vm[subIndex=1]"));
     }
@@ -299,7 +302,7 @@ public class CodegenEngineUniappTest extends CodegenEngineAbstractTest {
         ServiceException exception = assertThrows(ServiceException.class,
                 () -> codegenEngine.execute(DbType.MYSQL, table, columns,
                         Arrays.asList(crmItemTable, erpItemsTable), Arrays.asList(crmItemColumns, erpItemsColumns)));
-        assertTrue(exception.getMessage().contains("主子表属性名(items)重复"));
+        assertTrue(exception.getMessage().contains(StrUtil.format(CODEGEN_MASTER_TABLE_FIELD_DUPLICATE.getMsg(), "items")));
     }
 
     private void testExecute_duplicateMasterFieldWithMain(CodegenTemplateTypeEnum templateType) {
@@ -318,7 +321,7 @@ public class CodegenEngineUniappTest extends CodegenEngineAbstractTest {
         ServiceException exception = assertThrows(ServiceException.class,
                 () -> codegenEngine.execute(DbType.MYSQL, table, columns,
                         List.of(itemTable), List.of(getColumnList("contact"))));
-        assertTrue(exception.getMessage().contains("主子表属性名(items)重复"));
+        assertTrue(exception.getMessage().contains(StrUtil.format(CODEGEN_MASTER_TABLE_FIELD_DUPLICATE.getMsg(), "items")));
     }
 
     private void testExecute_master(CodegenTemplateTypeEnum templateType, String path) {

@@ -19,9 +19,11 @@ import cn.iocoder.yudao.module.system.enums.oauth2.OAuth2ClientConstants;
 import cn.iocoder.yudao.module.system.enums.sms.SmsSceneEnum;
 import cn.iocoder.yudao.module.system.enums.social.SocialTypeEnum;
 import cn.iocoder.yudao.module.system.service.logger.LoginLogService;
+import cn.iocoder.yudao.module.system.service.mail.EmailCodeService;
 import cn.iocoder.yudao.module.system.service.member.MemberService;
 import cn.iocoder.yudao.module.system.service.oauth2.OAuth2TokenService;
 import cn.iocoder.yudao.module.system.service.social.SocialUserService;
+import cn.iocoder.yudao.module.system.service.tenant.TenantService;
 import cn.iocoder.yudao.module.system.service.user.AdminUserService;
 import com.anji.captcha.model.common.ResponseModel;
 import com.anji.captcha.service.CaptchaService;
@@ -67,6 +69,10 @@ public class AdminAuthServiceImplTest extends BaseDbUnitTest {
     private OAuth2TokenService oauth2TokenService;
     @MockitoBean
     private MemberService memberService;
+    @MockitoBean
+    private EmailCodeService emailCodeService;
+    @MockitoBean
+    private TenantService tenantService;
     @MockitoBean
     private Validator validator;
 
@@ -320,11 +326,17 @@ public class AdminAuthServiceImplTest extends BaseDbUnitTest {
     @Test
     public void testRegister_success() {
         // 准备参数
-        AuthRegisterReqVO reqVO = randomPojo(AuthRegisterReqVO.class);
+        AuthRegisterReqVO reqVO = new AuthRegisterReqVO();
+        reqVO.setTenantName("Acme");
+        reqVO.setEmail("owner@acme.com");
+        reqVO.setPassword("pass1234");
+        reqVO.setCode("123456");
         authService.setCaptchaEnable(false);
+        Long tenantId = 100L;
+        when(tenantService.createTenant(any())).thenReturn(tenantId);
         AdminUserDO user = randomPojo(AdminUserDO.class, o -> o.setId(1L)
-                .setUsername(reqVO.getUsername()).setStatus(CommonStatusEnum.ENABLE.getStatus()));
-        when(userService.registerUser(reqVO)).thenReturn(user);
+                .setEmail(reqVO.getEmail()).setStatus(CommonStatusEnum.ENABLE.getStatus()));
+        when(userService.getUserByEmail(eq(reqVO.getEmail()))).thenReturn(user);
         OAuth2AccessTokenDO accessTokenDO = randomPojo(OAuth2AccessTokenDO.class, o -> o.setUserId(user.getId())
                 .setUserType(UserTypeEnum.ADMIN.getValue()));
         when(oauth2TokenService.createAccessToken(eq(user.getId()), eq(UserTypeEnum.ADMIN.getValue()),
@@ -333,7 +345,11 @@ public class AdminAuthServiceImplTest extends BaseDbUnitTest {
         // 调用，并断言
         AuthLoginRespVO loginRespVO = authService.register(reqVO);
         assertPojoEquals(accessTokenDO, loginRespVO);
-        verify(userService, never()).getUser(anyLong());
+        // 先核销邮箱验证码，再开通租户（管理员账号由开通租户时创建）
+        verify(emailCodeService).useCode(eq(reqVO.getEmail()), eq(reqVO.getCode()), anyInt(), any());
+        verify(tenantService).createTenant(argThat(t -> reqVO.getTenantName().equals(t.getName())
+                && reqVO.getEmail().equals(t.getEmail())));
+        verify(userService, never()).registerUser(any());
     }
 
     @Test

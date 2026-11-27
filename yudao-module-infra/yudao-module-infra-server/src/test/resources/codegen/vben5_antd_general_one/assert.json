@@ -29,8 +29,8 @@
   "contentPath" : "java/InfraStudentServiceImplTest",
   "filePath" : "yudao-module-infra/yudao-module-infra-server/src/test/java/cn/iocoder/yudao/module/infra/service/demo/InfraStudentServiceImplTest.java"
 }, {
-  "contentPath" : "java/ErrorCodeConstants_手动操作",
-  "filePath" : "yudao-module-infra/yudao-module-infra-api/src/main/java/cn/iocoder/yudao/module/infra/enums/ErrorCodeConstants_手动操作.java"
+  "contentPath" : "java/ErrorCodeConstants_manual",
+  "filePath" : "yudao-module-infra/yudao-module-infra-api/src/main/java/cn/iocoder/yudao/module/infra/enums/ErrorCodeConstants_manual.java"
 }, {
   "contentPath" : "sql/sql",
   "filePath" : "sql/sql.sql"

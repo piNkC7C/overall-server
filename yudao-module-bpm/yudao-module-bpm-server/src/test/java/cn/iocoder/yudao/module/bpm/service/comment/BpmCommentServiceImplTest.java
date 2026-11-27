@@ -67,7 +67,7 @@ public class BpmCommentServiceImplTest extends BaseMockitoUnitTest {
         // 调用
         commentService.createComment(taskId, processInstanceId, BpmCommentTypeEnum.APPROVE, "同意");
         // 断言
-        verify(taskService).addComment(taskId, processInstanceId, BpmCommentTypeEnum.APPROVE.getType(), "审批通过，原因是：同意");
+        verify(taskService).addComment(taskId, processInstanceId, BpmCommentTypeEnum.APPROVE.getType(), BpmCommentTypeEnum.APPROVE.formatComment("同意"));
     }
 
 }

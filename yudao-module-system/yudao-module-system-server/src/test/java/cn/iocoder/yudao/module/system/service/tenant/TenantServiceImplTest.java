@@ -77,7 +77,8 @@ public class TenantServiceImplTest extends BaseDbUnitTest {
     private PermissionService permissionService;
     @MockitoBean
     private TenantBootstrapService tenantBootstrapService;
-    @MockitoBean
+    // @Resource 按字段名取 Bean；不指定 name 会回退成容器自身，mock 收不到事件
+    @MockitoBean(name = "eventPublisher")
     private ApplicationEventPublisher eventPublisher;
 
     @BeforeEach

@@ -66,7 +66,8 @@ public class ColumnWidthMatchStyleStrategyTest {
 
     public static class TestRow {
 
-        @ExcelProperty("Title")
+        // 表头刻意用中文：该用例验证中文短表头的列宽下限
+        @ExcelProperty("标题")
         private String name;
 
         public String getName() {
