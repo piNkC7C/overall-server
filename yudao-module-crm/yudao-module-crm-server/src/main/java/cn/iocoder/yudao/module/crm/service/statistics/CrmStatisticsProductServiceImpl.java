@@ -18,6 +18,7 @@ import jakarta.annotation.Resource;
 import org.springframework.stereotype.Service;
 import org.springframework.validation.annotation.Validated;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
@@ -72,7 +73,7 @@ public class CrmStatisticsProductServiceImpl implements CrmStatisticsProductServ
         if (ObjUtil.isNull(reqVO.getCategoryId())) {
             return;
         }
-        List<Long> categoryIds = ListUtil.of(reqVO.getCategoryId());
+        List<Long> categoryIds = new ArrayList<>(ListUtil.of(reqVO.getCategoryId())); // 需可变，下面 addAll
         List<CrmProductCategoryDO> categoryList = productCategoryService.getProductCategoryList(
                 new CrmProductCategoryListReqVO());
         categoryIds.addAll(convertList(categoryList, CrmProductCategoryDO::getId,

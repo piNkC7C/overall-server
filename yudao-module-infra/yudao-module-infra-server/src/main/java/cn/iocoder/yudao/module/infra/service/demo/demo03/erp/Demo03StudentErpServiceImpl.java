@@ -83,6 +83,9 @@ public class Demo03StudentErpServiceImpl implements Demo03StudentErpService {
     }
 
     private void validateDemo03StudentExists(List<Long> ids) {
+        if (CollUtil.isEmpty(ids)) { // 空列表会生成非法 IN ()
+            throw exception(DEMO03_STUDENT_NOT_EXISTS);
+        }
         List<Demo03StudentDO> list = demo03StudentErpMapper.selectByIds(ids);
         if (CollUtil.isEmpty(list) || list.size() != ids.size()) {
             throw exception(DEMO03_STUDENT_NOT_EXISTS);

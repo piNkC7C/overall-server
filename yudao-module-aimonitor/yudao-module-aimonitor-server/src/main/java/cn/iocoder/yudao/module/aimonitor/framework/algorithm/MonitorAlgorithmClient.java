@@ -257,7 +257,7 @@ public class MonitorAlgorithmClient {
     private void throwMapped(AlgorithmHttpException ex, boolean preflight) {
         String detail = StrUtil.blankToDefault(ex.getDetail(), ex.getMessage());
         log.warn("[call][monitor algorithm HTTP {} detail={}]", ex.getStatusCode(), detail);
-        ErrorCode mapped = mapDetail(detail);
+        ErrorCode mapped = mapDetail(ex.getStatusCode(), detail);
         if (mapped != null) {
             throw exception(mapped);
         }
@@ -267,7 +267,7 @@ public class MonitorAlgorithmClient {
     /**
      * 将算法侧已知 detail（可能中文）映射为平台双语 ErrorCode；未知则返回 null。
      */
-    private static ErrorCode mapDetail(String detail) {
+    private static ErrorCode mapDetail(int statusCode, String detail) {
         if (StrUtil.isBlank(detail)) {
             return null;
         }
@@ -279,17 +279,18 @@ public class MonitorAlgorithmClient {
                 || text.contains("ssrf")) {
             return ALGORITHM_PRIVATE_NETWORK_URL;
         }
-        // 算法 409：同一品牌、监测目标与地区已存在
-        if (detail.contains("已存在")
+        // 算法 409：同一品牌、监测目标与地区已存在（仅 409，避免素材/扫描等接口的文案误映射成“项目已存在”）
+        if (statusCode == 409 && (detail.contains("已存在")
                 || text.contains("already exists")
-                || text.contains("already exist")) {
+                || text.contains("already exist"))) {
             return PROJECT_ALREADY_EXISTS;
         }
         return null;
     }
 
     private static String encode(String value) {
-        return java.net.URLEncoder.encode(value, java.nio.charset.StandardCharsets.UTF_8);
+        // URLEncoder 面向表单，空格编成 '+'；路径段里应为 %20
+        return java.net.URLEncoder.encode(value, java.nio.charset.StandardCharsets.UTF_8).replace("+", "%20");
     }
 
     @FunctionalInterface

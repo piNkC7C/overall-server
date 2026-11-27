@@ -24,7 +24,7 @@ import java.time.LocalDateTime;
 import ${basePackage}.module.${subTable.moduleName}.dal.dataobject.${subTable.businessName}.${subTable.className}DO;
 #end
 
-@Schema(description = "${sceneEnum.name} - ${table.classComment}新增/修改 Request VO")
+@Schema(description = "${sceneEnum.openApiName} - ${table.classComment}新增/修改 Request VO")
 @Data
 public class ${sceneEnum.prefixClass}${table.className}SaveReqVO {
 

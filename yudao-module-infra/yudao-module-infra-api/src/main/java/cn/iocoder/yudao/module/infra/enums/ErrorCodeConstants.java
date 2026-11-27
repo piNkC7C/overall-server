@@ -37,7 +37,7 @@ public interface ErrorCodeConstants {
     ErrorCode FILE_TYPE_NOT_ALLOWED = new ErrorCode(1_001_003_004, "This file type is not allowed.");
 
     // ========== Code generator 1-001-004-000 ==========
-    ErrorCode CODEGEN_TABLE_EXISTS = new ErrorCode(1_001_004_002, "This table definition already exists.");
+    ErrorCode CODEGEN_TABLE_EXISTS = new ErrorCode(1_001_004_003, "This table definition already exists.");
     ErrorCode CODEGEN_IMPORT_TABLE_NULL = new ErrorCode(1_001_004_001, "The imported table was not found.");
     ErrorCode CODEGEN_IMPORT_COLUMNS_NULL = new ErrorCode(1_001_004_002, "The imported columns were not found.");
     ErrorCode CODEGEN_TABLE_NOT_EXISTS = new ErrorCode(1_001_004_004, "The table definition was not found.");

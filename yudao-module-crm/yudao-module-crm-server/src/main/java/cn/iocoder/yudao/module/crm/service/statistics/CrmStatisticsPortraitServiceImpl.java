@@ -15,7 +15,9 @@ import cn.iocoder.yudao.module.system.api.user.dto.AdminUserRespDTO;
 import jakarta.annotation.Resource;
 import org.springframework.stereotype.Service;
 
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -56,7 +58,7 @@ public class CrmStatisticsPortraitServiceImpl implements CrmStatisticsPortraitSe
         // 3. 拼接数据
         List<Area> areaList = AreaUtils.getByType(AreaTypeEnum.PROVINCE, area -> area);
         Map<Integer, Area> areaMap = convertMap(areaList, Area::getId);
-        return convertList(list, item -> {
+        List<CrmStatisticCustomerAreaRespVO> provinceList = convertList(list, item -> {
             Integer parentId = AreaUtils.getParentIdByType(item.getAreaId(), AreaTypeEnum.PROVINCE);
             if (parentId != null) {
                 Area area = areaMap.get(parentId);
@@ -68,6 +70,20 @@ public class CrmStatisticsPortraitServiceImpl implements CrmStatisticsPortraitSe
             // 找不到，归到未知
             return item.setAreaId(null).setAreaName("Unknown");
         });
+        // 区县/城市行已折算为省级，同省多行需合并，否则同一省份会出现多条
+        Map<Integer, CrmStatisticCustomerAreaRespVO> merged = new LinkedHashMap<>();
+        for (CrmStatisticCustomerAreaRespVO item : provinceList) {
+            CrmStatisticCustomerAreaRespVO exist = merged.putIfAbsent(item.getAreaId(), item);
+            if (exist != null) {
+                exist.setCustomerCount(nullToZero(exist.getCustomerCount()) + nullToZero(item.getCustomerCount()));
+                exist.setDealCount(nullToZero(exist.getDealCount()) + nullToZero(item.getDealCount()));
+            }
+        }
+        return new ArrayList<>(merged.values());
+    }
+
+    private static int nullToZero(Integer value) {
+        return value == null ? 0 : value;
     }
 
     @Override

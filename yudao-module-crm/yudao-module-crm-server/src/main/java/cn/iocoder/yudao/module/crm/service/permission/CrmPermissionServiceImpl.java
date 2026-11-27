@@ -235,12 +235,18 @@ public class CrmPermissionServiceImpl implements CrmPermissionService {
                     .setLevel(CrmPermissionLevelEnum.OWNER.getLevel()));
         }
 
-        // 3. 修改老负责人的权限
+        // 3. 修改老负责人的权限（超管不在团队时，老负责人取数据当前的负责人行）
+        CrmPermissionDO oldOwnerPermission = oldPermission != null ? oldPermission
+                : CollUtil.findOne(permissions, item -> isOwner(item.getLevel())
+                        && ObjUtil.notEqual(item.getUserId(), transferReqBO.getNewOwnerUserId()));
+        if (oldOwnerPermission == null) {
+            return;
+        }
         if (transferReqBO.getOldOwnerPermissionLevel() != null) {
-            permissionMapper.updateById(new CrmPermissionDO().setId(oldPermission.getId())
+            permissionMapper.updateById(new CrmPermissionDO().setId(oldOwnerPermission.getId())
                     .setLevel(transferReqBO.getOldOwnerPermissionLevel()));
         } else {
-            permissionMapper.deleteById(oldPermission.getId());
+            permissionMapper.deleteById(oldOwnerPermission.getId());
         }
     }
 

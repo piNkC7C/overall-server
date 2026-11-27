@@ -46,8 +46,8 @@ public interface ErrorCodeConstants {
 
     // ========== collectionplan 1-020-005-000 ==========
     ErrorCode RECEIVABLE_PLAN_NOT_EXISTS = new ErrorCode(1_020_005_000, "Collectionplan was not found.");
-    ErrorCode RECEIVABLE_PLAN_UPDATE_FAIL = new ErrorCode(1_020_006_000, "Collection plan update failed because a repayment already exists.");
-    ErrorCode RECEIVABLE_PLAN_EXISTS_RECEIVABLE = new ErrorCode(1_020_006_001, "Collectionplan already has a matching collection, cannot used.");
+    ErrorCode RECEIVABLE_PLAN_UPDATE_FAIL = new ErrorCode(1_020_005_001, "Collection plan update failed because a repayment already exists.");
+    ErrorCode RECEIVABLE_PLAN_EXISTS_RECEIVABLE = new ErrorCode(1_020_005_002, "Collectionplan already has a matching collection, cannot used.");
 
     // ========== customer admin 1_020_006_000 ==========
     ErrorCode CUSTOMER_NOT_EXISTS = new ErrorCode(1_020_006_000, "Customer was not found.");
@@ -96,7 +96,7 @@ public interface ErrorCodeConstants {
     ErrorCode BUSINESS_STATUS_TYPE_NOT_EXISTS = new ErrorCode(1_020_010_000, "Opportunity status group was not found.");
     ErrorCode BUSINESS_STATUS_TYPE_NAME_EXISTS = new ErrorCode(1_020_010_001, "Opportunity status group name already exists.");
     ErrorCode BUSINESS_STATUS_UPDATE_FAIL_USED = new ErrorCode(1_020_010_002, "Already by used opportunity status group, cannot update.");
-    ErrorCode BUSINESS_STATUS_DELETE_FAIL_USED = new ErrorCode(1_020_010_002, "Already by used opportunity status group, cannot delete.");
+    ErrorCode BUSINESS_STATUS_DELETE_FAIL_USED = new ErrorCode(1_020_010_004, "Already by used opportunity status group, cannot delete.");
     ErrorCode BUSINESS_STATUS_NOT_EXISTS = new ErrorCode(1_020_010_003, "Opportunity status was not found.");
 
     // ========== 客户公海规则设置 1_020_012_000 ==========

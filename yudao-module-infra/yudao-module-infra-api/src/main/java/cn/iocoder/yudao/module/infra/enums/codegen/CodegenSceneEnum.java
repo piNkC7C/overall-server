@@ -14,8 +14,8 @@ import static cn.hutool.core.util.ArrayUtil.firstMatch;
 @Getter
 public enum CodegenSceneEnum {
 
-    ADMIN(1, "Admin", "admin", ""),
-    APP(2, "User APP", "app", "App");
+    ADMIN(1, "Admin", "管理后台", "admin", ""),
+    APP(2, "User APP", "用户 App", "app", "App");
 
     /**
      * 场景
@@ -25,6 +25,10 @@ public enum CodegenSceneEnum {
      * 场景名
      */
     private final String name;
+    /**
+     * 生成代码里 OpenAPI 注解（@Tag / @Schema）的场景名，约定为简体中文，与 {@link #name} 的界面显示名分开
+     */
+    private final String openApiName;
     /**
      * 基础包名
      */

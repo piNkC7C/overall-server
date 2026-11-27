@@ -95,6 +95,9 @@ public class Demo03StudentNormalServiceImpl implements Demo03StudentNormalServic
     }
 
     private void validateDemo03StudentExists(List<Long> ids) {
+        if (CollUtil.isEmpty(ids)) { // 空列表会生成非法 IN ()
+            throw exception(DEMO03_STUDENT_NOT_EXISTS);
+        }
         List<Demo03StudentDO> list = demo03StudentNormalMapper.selectByIds(ids);
         if (CollUtil.isEmpty(list) || list.size() != ids.size()) {
             throw exception(DEMO03_STUDENT_NOT_EXISTS);
@@ -125,6 +128,9 @@ public class Demo03StudentNormalServiceImpl implements Demo03StudentNormalServic
     }
 
     private void createDemo03CourseList(Long studentId, List<Demo03CourseDO> list) {
+        if (CollUtil.isEmpty(list)) {
+            return;
+        }
         list.forEach(o -> o.setStudentId(studentId).clean());
         demo03CourseNormalMapper.insertBatch(list);
     }

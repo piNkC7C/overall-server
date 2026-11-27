@@ -112,12 +112,15 @@ public class TenantBootstrapServiceImpl implements TenantBootstrapService {
     }
 
     private static String uniqueUsername(String base, String suffix) {
-        String raw = (StrUtil.blankToDefault(base, "user") + suffix).replaceAll("[^a-zA-Z0-9]", "");
+        String cleaned = StrUtil.blankToDefault(base, "user").replaceAll("[^a-zA-Z0-9]", "");
+        // 先截断前缀再拼后缀，保证满 30 位的账号也能派生出不同的用户名
+        int maxBase = 30 - suffix.length();
+        if (cleaned.length() > maxBase) {
+            cleaned = cleaned.substring(0, maxBase);
+        }
+        String raw = cleaned + suffix;
         if (raw.length() < 4) {
             raw = raw + "user";
-        }
-        if (raw.length() > 30) {
-            raw = raw.substring(0, 30);
         }
         return raw;
     }

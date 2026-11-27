@@ -39,7 +39,7 @@ public interface ErrorCodeConstants {
     ErrorCode PROCESS_INSTANCE_CANCEL_FAIL_NOT_SELF = new ErrorCode(1_009_004_002, "Could not cancel the workflow, this workflow was not started by you.");
     ErrorCode PROCESS_INSTANCE_START_USER_SELECT_ASSIGNEES_NOT_CONFIG = new ErrorCode(1_009_004_003, "Task({}) candidate is not configured.");
     ErrorCode PROCESS_INSTANCE_START_USER_SELECT_ASSIGNEES_NOT_EXISTS = new ErrorCode(1_009_004_004, "Task({}) candidate({}) was not found.");
-    ErrorCode PROCESS_INSTANCE_START_USER_CAN_START = new ErrorCode(1_009_004_005, "Could not start the workflow, you do not have permission to start this workflow.");
+    ErrorCode PROCESS_INSTANCE_START_USER_CAN_START = new ErrorCode(1_009_004_010, "Could not start the workflow, you do not have permission to start this workflow.");
     ErrorCode PROCESS_INSTANCE_CANCEL_FAIL_NOT_ALLOW = new ErrorCode(1_009_004_005, "Could not cancel the workflow, this workflow cannot be canceled.");
     ErrorCode PROCESS_INSTANCE_HTTP_CALL_ERROR = new ErrorCode(1_009_004_006, "Workflow HTTP call failed.");
     ErrorCode PROCESS_INSTANCE_APPROVE_USER_SELECT_ASSIGNEES_NOT_CONFIG = new ErrorCode(1_009_004_007, "Next task({}) approver is not configured.");
@@ -95,7 +95,6 @@ public interface ErrorCodeConstants {
 
     // ========== My Schedule 1-009-020-000 ==========
     ErrorCode SCHEDULE_NOT_EXISTS = new ErrorCode(1_009_020_000, "Calendar event not found.");
-    ErrorCode SCHEDULE_ACCESS_DENIED = new ErrorCode(1_009_020_001, "You do not have permission to view this calendar event.");
 
 }
 

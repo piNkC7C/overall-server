@@ -93,7 +93,7 @@ public class CrmStatisticsFunnelServiceImpl implements CrmStatisticsFunnelServic
         // 2. 按天统计，获取分项统计数据
         List<CrmStatisticsBusinessSummaryByDateRespVO> businessSummaryList = funnelMapper.selectBusinessSummaryGroupByDate(reqVO);
         // 3. 按照日期间隔，合并数据
-        List<LocalDateTime[]> timeRanges = LocalDateTimeUtils.getDateRangeList(reqVO.getTimes()[0], reqVO.getTimes()[1], reqVO.getInterval());
+        List<LocalDateTime[]> timeRanges = getDateRanges(reqVO);
         return convertList(timeRanges, times -> {
             Long businessCreateCount = businessSummaryList.stream()
                     .filter(vo -> LocalDateTimeUtils.isBetween(times[0], times[1], vo.getTime()))
@@ -119,7 +119,7 @@ public class CrmStatisticsFunnelServiceImpl implements CrmStatisticsFunnelServic
         // 2. 按天统计，获取分项统计数据
         List<CrmStatisticsBusinessInversionRateSummaryByDateRespVO> businessSummaryList = funnelMapper.selectBusinessInversionRateSummaryByDate(reqVO);
         // 3. 按照日期间隔，合并数据
-        List<LocalDateTime[]> timeRanges = LocalDateTimeUtils.getDateRangeList(reqVO.getTimes()[0], reqVO.getTimes()[1], reqVO.getInterval());
+        List<LocalDateTime[]> timeRanges = getDateRanges(reqVO);
         return convertList(timeRanges, times -> {
             Long businessCount = businessSummaryList.stream()
                     .filter(vo -> LocalDateTimeUtils.isBetween(times[0], times[1], vo.getTime()))
@@ -161,6 +161,14 @@ public class CrmStatisticsFunnelServiceImpl implements CrmStatisticsFunnelServic
         deptIds.add(reqVO.getDeptId());
         // 2.2 get user ID
         return convertList(adminUserApi.getUserListByDeptIds(deptIds).getCheckedData(), AdminUserRespDTO::getId);
+    }
+
+    /** times 在 ReqVO 中非必填：缺省时没有可分桶的时间范围，返回空而不是 NPE */
+    private static List<LocalDateTime[]> getDateRanges(CrmStatisticsFunnelReqVO reqVO) {
+        if (reqVO.getTimes() == null || reqVO.getTimes().length < 2) {
+            return Collections.emptyList();
+        }
+        return LocalDateTimeUtils.getDateRangeList(reqVO.getTimes()[0], reqVO.getTimes()[1], reqVO.getInterval());
     }
 
 }

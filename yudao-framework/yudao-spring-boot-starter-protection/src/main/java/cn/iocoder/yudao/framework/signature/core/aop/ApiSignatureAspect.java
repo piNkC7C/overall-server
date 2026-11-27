@@ -1,6 +1,5 @@
 package cn.iocoder.yudao.framework.signature.core.aop;
 
-import cn.hutool.core.lang.Assert;
 import cn.hutool.core.map.MapUtil;
 import cn.hutool.core.util.BooleanUtil;
 import cn.hutool.core.util.ObjUtil;
@@ -59,7 +58,10 @@ public class ApiSignatureAspect {
         // 1.2 校验 appId 是否能获取到对应的 appSecret
         String appId = request.getHeader(signature.appId());
         String appSecret = signatureRedisDAO.getAppSecret(appId);
-        Assert.notNull(appSecret, "[appId({})] appSecret was not found", appId);
+        if (appSecret == null) { // 未知 appId 按签名失败处理（400），不是 500
+            log.warn("[verifySignature][appId({}) appSecret was not found]", appId);
+            return false;
+        }
 
         // 2. 校验签名【重要！】
         String clientSignature = request.getHeader(signature.sign()); // Clientsignature
@@ -112,7 +114,12 @@ public class ApiSignatureAspect {
 
         // 2. 检查 timestamp 是否超出允许的范围 （重点一：此处需要取绝对值）
         long expireTime = signature.timeUnit().toMillis(signature.timeout());
-        long requestTimestamp = Long.parseLong(timestamp);
+        long requestTimestamp;
+        try {
+            requestTimestamp = Long.parseLong(timestamp);
+        } catch (NumberFormatException e) {
+            return false; // 非数字时间戳按签名失败处理
+        }
         long timestampDisparity = Math.abs(System.currentTimeMillis() - requestTimestamp);
         if (timestampDisparity > expireTime) {
             return false;

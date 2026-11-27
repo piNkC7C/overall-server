@@ -63,7 +63,7 @@ public class CrmStatisticsCustomerServiceImpl implements CrmStatisticsCustomerSe
         List<CrmStatisticsCustomerSummaryByDateRespVO> customerDealCountList = customerMapper.selectCustomerDealCountGroupByDate(reqVO);
 
         // 3. 按照日期间隔，合并数据
-        List<LocalDateTime[]> timeRanges = LocalDateTimeUtils.getDateRangeList(reqVO.getTimes()[0], reqVO.getTimes()[1], reqVO.getInterval());
+        List<LocalDateTime[]> timeRanges = getDateRanges(reqVO);
         return convertList(timeRanges, times -> {
             Integer customerCreateCount = customerCreateCountList.stream()
                     .filter(vo -> LocalDateTimeUtils.isBetween(times[0], times[1], vo.getTime()))
@@ -123,7 +123,7 @@ public class CrmStatisticsCustomerServiceImpl implements CrmStatisticsCustomerSe
         List<CrmStatisticsFollowUpSummaryByDateRespVO> followUpCustomerCountList = customerMapper.selectFollowUpCustomerCountGroupByDate(reqVO);
 
         // 3. 按照时间间隔，合并统计数据
-        List<LocalDateTime[]> timeRanges = LocalDateTimeUtils.getDateRangeList(reqVO.getTimes()[0], reqVO.getTimes()[1], reqVO.getInterval());
+        List<LocalDateTime[]> timeRanges = getDateRanges(reqVO);
         return convertList(timeRanges, times -> {
             Integer followUpRecordCount = followUpRecordCountList.stream()
                     .filter(vo -> LocalDateTimeUtils.isBetween(times[0], times[1], vo.getTime()))
@@ -212,7 +212,7 @@ public class CrmStatisticsCustomerServiceImpl implements CrmStatisticsCustomerSe
         List<CrmStatisticsPoolSummaryByDateRespVO> customerTakeCountList = ownerRecordService.getPoolCustomerTakeCountByDate(reqVO);
 
         // 3. 按照日期间隔，合并数据
-        List<LocalDateTime[]> timeRanges = LocalDateTimeUtils.getDateRangeList(reqVO.getTimes()[0], reqVO.getTimes()[1], reqVO.getInterval());
+        List<LocalDateTime[]> timeRanges = getDateRanges(reqVO);
         return convertList(timeRanges, times -> {
             Integer customerPutCount = customerPutCountList.stream()
                 .filter(vo -> LocalDateTimeUtils.isBetween(times[0], times[1], vo.getTime()))
@@ -265,7 +265,7 @@ public class CrmStatisticsCustomerServiceImpl implements CrmStatisticsCustomerSe
         List<CrmStatisticsCustomerDealCycleByDateRespVO> customerDealCycleList = customerMapper.selectCustomerDealCycleGroupByDate(reqVO);
 
         // 3. 按照日期间隔，合并统计数据
-        List<LocalDateTime[]> timeRanges = LocalDateTimeUtils.getDateRangeList(reqVO.getTimes()[0], reqVO.getTimes()[1], reqVO.getInterval());
+        List<LocalDateTime[]> timeRanges = getDateRanges(reqVO);
         return convertList(timeRanges, times -> {
             Double customerDealCycle = customerDealCycleList.stream()
                     .filter(vo -> LocalDateTimeUtils.isBetween(times[0], times[1], vo.getTime()))
@@ -369,6 +369,14 @@ public class CrmStatisticsCustomerServiceImpl implements CrmStatisticsCustomerSe
         deptIds.add(reqVO.getDeptId());
         // 2.2 get user ID
         return convertList(adminUserApi.getUserListByDeptIds(deptIds).getCheckedData(), AdminUserRespDTO::getId);
+    }
+
+    /** times 在 ReqVO 中非必填：缺省时没有可分桶的时间范围，返回空而不是 NPE */
+    private static List<LocalDateTime[]> getDateRanges(CrmStatisticsCustomerReqVO reqVO) {
+        if (reqVO.getTimes() == null || reqVO.getTimes().length < 2) {
+            return Collections.emptyList();
+        }
+        return LocalDateTimeUtils.getDateRangeList(reqVO.getTimes()[0], reqVO.getTimes()[1], reqVO.getInterval());
     }
 
 }

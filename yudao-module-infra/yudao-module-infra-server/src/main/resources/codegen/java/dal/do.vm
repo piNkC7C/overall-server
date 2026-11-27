@@ -40,7 +40,7 @@ import org.apache.fesod.sheet.annotation.*;
 @AllArgsConstructor
 ## 处理 Excel 导出 + Schema 注解（仅 DO 模式）
 #if ($voType == 20)
-@Schema(description = "${sceneEnum.name} - ${table.classComment} Response VO")
+@Schema(description = "${sceneEnum.openApiName} - ${table.classComment} Response VO")
 @ExcelIgnoreUnannotated
 #end
 public class ${table.className}DO extends BaseDO {

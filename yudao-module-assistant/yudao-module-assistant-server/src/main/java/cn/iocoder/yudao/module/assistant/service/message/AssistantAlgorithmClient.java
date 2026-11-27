@@ -22,6 +22,10 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
 /**
@@ -42,6 +46,14 @@ public class AssistantAlgorithmClient {
     private AssistantAlgorithmProperties properties;
     @Resource
     private AlgorithmEndpointRegistry endpointRegistry;
+
+    /** 取消检查间隔：用户点停止后，最迟这么久关掉阻塞中的读取 */
+    private static final long CANCEL_CHECK_PERIOD_MS = 500;
+    private static final ScheduledExecutorService CANCEL_WATCHDOG = Executors.newSingleThreadScheduledExecutor(r -> {
+        Thread t = new Thread(r, "assistant-stream-cancel-watchdog");
+        t.setDaemon(true);
+        return t;
+    });
 
     private HttpClient httpClient;
 
@@ -146,46 +158,65 @@ public class AssistantAlgorithmClient {
         HttpResponse<InputStream> response = httpClient.send(builder.build(), HttpResponse.BodyHandlers.ofInputStream());
         try (InputStream in = response.body();
              BufferedReader reader = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8))) {
-            if (response.statusCode() >= 400) {
-                String errorBody = reader.lines().limit(40).collect(Collectors.joining("\n"));
-                log.warn("[pull][算法 HTTP {} body={}]", response.statusCode(), StrUtil.maxLength(errorBody, 500));
-                listener.onEvent("error", errorDetail(errorBody, chinese));
-                return;
-            }
-            String contentType = response.headers().firstValue("content-type").orElse("");
-            if (!contentType.toLowerCase().contains("text/event-stream")) {
-                String raw = reader.lines().collect(Collectors.joining("\n"));
-                dispatchJsonLine(listener, raw);
-                return;
-            }
-            StringBuilder data = new StringBuilder();
-            String line;
-            while ((line = reader.readLine()) != null) {
+            // readLine 会一直阻塞（算法静默时），用户停止后只能靠关闭输入流打断
+            ScheduledFuture<?> cancelWatchdog = CANCEL_WATCHDOG.scheduleAtFixedRate(() -> {
                 if (listener.cancelled()) {
+                    try {
+                        in.close();
+                    } catch (Exception ignore) {
+                        // 已关闭
+                    }
+                }
+            }, CANCEL_CHECK_PERIOD_MS, CANCEL_CHECK_PERIOD_MS, TimeUnit.MILLISECONDS);
+            try {
+                if (response.statusCode() >= 400) {
+                    String errorBody = reader.lines().limit(40).collect(Collectors.joining("\n"));
+                    log.warn("[pull][算法 HTTP {} body={}]", response.statusCode(), StrUtil.maxLength(errorBody, 500));
+                    listener.onEvent("error", errorDetail(errorBody, chinese));
                     return;
                 }
-                if (line.endsWith("\r")) {
-                    line = line.substring(0, line.length() - 1);
+                String contentType = response.headers().firstValue("content-type").orElse("");
+                if (!contentType.toLowerCase().contains("text/event-stream")) {
+                    String raw = reader.lines().collect(Collectors.joining("\n"));
+                    dispatchJsonLine(listener, raw);
+                    return;
                 }
-                if (line.isEmpty()) {
-                    if (dispatchDataBlock(listener, data.toString())) {
+                StringBuilder data = new StringBuilder();
+                String line;
+                while ((line = reader.readLine()) != null) {
+                    if (listener.cancelled()) {
                         return;
                     }
-                    data.setLength(0);
-                    continue;
-                }
-                if (line.startsWith(":")) {
-                    continue;
-                }
-                if (line.startsWith("data:")) {
-                    if (data.length() > 0) {
-                        data.append('\n');
+                    if (line.endsWith("\r")) {
+                        line = line.substring(0, line.length() - 1);
                     }
-                    String rest = line.substring(5);
-                    data.append(rest.startsWith(" ") ? rest.substring(1) : rest);
+                    if (line.isEmpty()) {
+                        if (dispatchDataBlock(listener, data.toString())) {
+                            return;
+                        }
+                        data.setLength(0);
+                        continue;
+                    }
+                    if (line.startsWith(":")) {
+                        continue;
+                    }
+                    if (line.startsWith("data:")) {
+                        if (data.length() > 0) {
+                            data.append('\n');
+                        }
+                        String rest = line.substring(5);
+                        data.append(rest.startsWith(" ") ? rest.substring(1) : rest);
+                    }
                 }
+                dispatchDataBlock(listener, data.toString());
+            } catch (java.io.IOException ex) {
+                if (listener.cancelled()) {
+                    return; // 用户停止：看门狗关了流，不是故障
+                }
+                throw ex;
+            } finally {
+                cancelWatchdog.cancel(false);
             }
-            dispatchDataBlock(listener, data.toString());
         }
     }
 

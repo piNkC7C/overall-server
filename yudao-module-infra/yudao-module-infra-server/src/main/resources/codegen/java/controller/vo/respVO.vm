@@ -28,7 +28,7 @@ import ${DictConvertClassName};
 #end
 #end
 
-@Schema(description = "${sceneEnum.name} - ${table.classComment} Response VO")
+@Schema(description = "${sceneEnum.openApiName} - ${table.classComment} Response VO")
 @Data
 @ExcelIgnoreUnannotated
 public class ${sceneEnum.prefixClass}${table.className}RespVO {

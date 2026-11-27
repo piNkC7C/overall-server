@@ -63,6 +63,9 @@ public class Demo01ContactServiceImpl implements Demo01ContactService {
     }
 
     private void validateDemo01ContactExists(List<Long> ids) {
+        if (CollUtil.isEmpty(ids)) { // 空列表会生成非法 IN ()
+            throw exception(DEMO01_CONTACT_NOT_EXISTS);
+        }
         List<Demo01ContactDO> list = demo01ContactMapper.selectByIds(ids);
         if (CollUtil.isEmpty(list) || list.size() != ids.size()) {
             throw exception(DEMO01_CONTACT_NOT_EXISTS);

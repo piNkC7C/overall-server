@@ -26,7 +26,7 @@ import static ${DateUtilsClassName}.FORMAT_YEAR_MONTH_DAY_HOUR_MINUTE_SECOND;
     private ${column.javaType}#if ("$!prefix" != "") ${prefix}${JavaField}#else ${column.javaField}#end;
 #end
 
-@Schema(description = "${sceneEnum.name} - ${table.classComment}分页 Request VO")
+@Schema(description = "${sceneEnum.openApiName} - ${table.classComment}分页 Request VO")
 @Data
 public class ${sceneEnum.prefixClass}${table.className}PageReqVO extends PageParam {
 

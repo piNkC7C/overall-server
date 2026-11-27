@@ -34,7 +34,6 @@ import java.util.Map;
 import java.util.TreeSet;
 
 import static cn.iocoder.yudao.framework.common.exception.util.ServiceExceptionUtil.exception;
-import static cn.iocoder.yudao.module.bpm.enums.ErrorCodeConstants.SCHEDULE_ACCESS_DENIED;
 import static cn.iocoder.yudao.module.bpm.enums.ErrorCodeConstants.SCHEDULE_NOT_EXISTS;
 import static cn.iocoder.yudao.module.bpm.enums.MessageTemplateConstants.SCHEDULE_REMINDER;
 
@@ -235,7 +234,7 @@ public class BpmScheduleServiceImpl implements BpmScheduleService {
     private BpmScheduleDO validateScheduleOwner(Long id, Long userId) {
         BpmScheduleDO schedule = validateScheduleExists(id);
         if (ObjectUtil.notEqual(NumberUtils.parseLong(schedule.getCreator()), userId)) {
-            throw exception(SCHEDULE_ACCESS_DENIED);
+            throw exception(SCHEDULE_NOT_EXISTS); // 他人日程一律按不存在，勿泄露存在性
         }
         return schedule;
     }
