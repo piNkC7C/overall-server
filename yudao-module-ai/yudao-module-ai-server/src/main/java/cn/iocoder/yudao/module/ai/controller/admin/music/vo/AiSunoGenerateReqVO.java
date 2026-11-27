@@ -25,7 +25,7 @@ public class AiSunoGenerateReqVO {
     private Integer generateMode; // See AiMusicGenerateModeEnum enum
 
     @Schema(description = "用于生成音乐音频的歌词提示",
-            example = """1. Description mode: Write a pop song with a light guitar melody. [verse] describes a quiet summer beach. [chorus] picks up the tempo and longs for freedom.\n2. Lyrics mode:\n[Verse]\nRunning in the sun, so carefree\nVacation is coming, my heart takes flight\nFriends beside me, laughter all around\nEvery sweet day without a worry\n[Chorus]\nBreak is almost here, come celebrate\nLet's go travel, let's go explore\nDays are too short, don't wait\nBreak is almost here, dreams take off""")
+            example = "1. Description mode: Write a pop song with a light guitar melody. [verse] describes a quiet summer beach. [chorus] picks up the tempo and longs for freedom.\n2. Lyrics mode:\n[Verse]\nRunning in the sun, so carefree\nVacation is coming, my heart takes flight\nFriends beside me, laughter all around\nEvery sweet day without a worry\n[Chorus]\nBreak is almost here, come celebrate\nLet's go travel, let's go explore\nDays are too short, don't wait\nBreak is almost here, dreams take off")
     private String prompt;
 
     @Schema(description = "是否纯音乐", example = "true")

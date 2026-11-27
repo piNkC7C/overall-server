@@ -15,7 +15,9 @@ import java.util.Arrays;
 @Getter
 public enum IotThingModelServiceEventTypeEnum implements ArrayValuable<String> {
 
-    INFO("info"), // info ALERT(."alert"), // alert ERROR(."error"); // 故障
+    INFO("info"), // Info
+    ALERT("alert"), // Alert
+    ERROR("error"); // Fault
 
     public static final String[] ARRAYS = Arrays.stream(values()).map(IotThingModelServiceEventTypeEnum::getType).toArray(String[]::new);
 
