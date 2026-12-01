@@ -33,6 +33,7 @@ import cn.iocoder.yudao.module.system.enums.permission.RoleCodeEnum;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.flowable.engine.RepositoryService;
+import org.flowable.engine.impl.persistence.entity.ModelEntity;
 import org.flowable.engine.repository.Model;
 import org.flowable.engine.repository.ProcessDefinition;
 import org.springframework.boot.ApplicationArguments;
@@ -220,6 +221,7 @@ public class CrmBpmModelInitializer implements ApplicationRunner {
 
         reqVO.setId(model.getId());
         try {
+            clearDanglingEditorSourceRefs(model);
             modelService.updateModel(deployerUserId, reqVO);
             modelService.deployModel(deployerUserId, model.getId());
             log.info("[ensureModel][已按并行结构补全并重新部署 CRM 流程 key={} incomplete={}]", key, incomplete);
@@ -276,6 +278,29 @@ public class CrmBpmModelInitializer implements ApplicationRunner {
             return metaInfo.getManagerUserIds().get(0);
         }
         return CollUtil.getFirst(fallbackManagerUserIds);
+    }
+
+    /**
+     * 若 ACT_RE_MODEL 的字节外键指向不存在的 ACT_GE_BYTEARRAY 行，先置空并保存，
+     * 避免 Flowable ByteArrayRef.setValue 覆盖写入时因 entity 为 null 抛 NPE。
+     */
+    private void clearDanglingEditorSourceRefs(Model model) {
+        if (!(model instanceof ModelEntity modelEntity)) {
+            return;
+        }
+        boolean dirty = false;
+        if (model.hasEditorSource() && repositoryService.getModelEditorSource(model.getId()) == null) {
+            modelEntity.setEditorSourceValueId(null);
+            dirty = true;
+        }
+        if (model.hasEditorSourceExtra() && repositoryService.getModelEditorSourceExtra(model.getId()) == null) {
+            modelEntity.setEditorSourceExtraValueId(null);
+            dirty = true;
+        }
+        if (dirty) {
+            repositoryService.saveModel(model);
+            log.warn("[clearDanglingEditorSourceRefs][已清理模型({})悬空的 ACT_GE_BYTEARRAY 引用]", model.getKey());
+        }
     }
 
     private BpmModelSaveReqVO buildModelReq(String key, String name, String createPath, String viewPath,
