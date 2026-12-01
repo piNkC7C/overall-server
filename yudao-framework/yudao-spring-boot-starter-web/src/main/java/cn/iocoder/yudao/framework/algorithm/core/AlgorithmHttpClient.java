@@ -29,7 +29,10 @@ public class AlgorithmHttpClient {
 
     public AlgorithmHttpClient(AlgorithmEndpointRegistry registry) {
         this.registry = registry;
+        // 算法侧多为 uvicorn（明文 http）。JDK 默认 HTTP/2 会带 Upgrade: h2c，带 Body 的 POST/PUT/PATCH 会被当成升级请求，
+        // Body 被误解析成下一条请求 → 400 Invalid HTTP request received。固定 HTTP/1.1。
         this.httpClient = HttpClient.newBuilder()
+                .version(HttpClient.Version.HTTP_1_1)
                 .connectTimeout(Duration.ofSeconds(15))
                 .build();
     }
