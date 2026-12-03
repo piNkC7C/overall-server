@@ -12,11 +12,11 @@ import lombok.Getter;
 @AllArgsConstructor
 public enum SexEnum {
 
-    /** Male*/
+    /** 男 */
     MALE(1),
-    /** Female*/
+    /** 女 */
     FEMALE(2),
-    /* Unknown*/
+    /** 保密 */
     UNKNOWN(0);
 
     /**

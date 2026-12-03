@@ -406,6 +406,7 @@ CREATE TABLE `system_dict_data`  (
 -- Records of system_dict_data
 -- ----------------------------
 BEGIN;
+INSERT INTO `system_dict_data` (`id`, `sort`, `label`, `value`, `dict_type`, `status`, `color_type`, `css_class`, `remark`, `creator`, `create_time`, `updater`, `update_time`, `deleted`) VALUES (12940, 0, 'Confidential', '0', 'system_user_sex', 0, 'info', '', 'Confidential', 'admin', '2021-01-05 17:03:48', '1', '2026-08-14 01:49:42', b'0');
 INSERT INTO `system_dict_data` (`id`, `sort`, `label`, `value`, `dict_type`, `status`, `color_type`, `css_class`, `remark`, `creator`, `create_time`, `updater`, `update_time`, `deleted`) VALUES (1, 1, 'Male', '1', 'system_user_sex', 0, 'primary', 'A', 'Male', 'admin', '2021-01-05 17:03:48', '1', '2026-08-14 01:49:42', b'0');
 INSERT INTO `system_dict_data` (`id`, `sort`, `label`, `value`, `dict_type`, `status`, `color_type`, `css_class`, `remark`, `creator`, `create_time`, `updater`, `update_time`, `deleted`) VALUES (2, 2, 'Female', '2', 'system_user_sex', 0, 'success', '', 'Female', 'admin', '2021-01-05 17:03:48', '1', '2026-08-14 01:49:42', b'0');
 INSERT INTO `system_dict_data` (`id`, `sort`, `label`, `value`, `dict_type`, `status`, `color_type`, `css_class`, `remark`, `creator`, `create_time`, `updater`, `update_time`, `deleted`) VALUES (3, 1, 'Active', '1', 'infra_job_status', 0, 'success', '', 'Active', 'admin', '2021-01-05 17:03:48', '1', '2026-08-14 01:49:42', b'0');

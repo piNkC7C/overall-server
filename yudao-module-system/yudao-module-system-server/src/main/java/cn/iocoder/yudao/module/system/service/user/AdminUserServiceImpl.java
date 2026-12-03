@@ -28,10 +28,12 @@ import cn.iocoder.yudao.module.system.dal.dataobject.permission.RoleDO;
 import cn.iocoder.yudao.module.system.dal.dataobject.user.AdminUserDO;
 import cn.iocoder.yudao.module.system.dal.mysql.dept.UserPostMapper;
 import cn.iocoder.yudao.module.system.dal.mysql.user.AdminUserMapper;
+import cn.iocoder.yudao.module.system.enums.mail.EmailCodeSceneEnum;
 import cn.iocoder.yudao.module.system.enums.permission.RoleCodeEnum;
 import cn.iocoder.yudao.module.system.mq.producer.user.AdminUserProducer;
 import cn.iocoder.yudao.module.system.service.dept.DeptService;
 import cn.iocoder.yudao.module.system.service.dept.PostService;
+import cn.iocoder.yudao.module.system.service.mail.EmailCodeService;
 import cn.iocoder.yudao.module.system.service.oauth2.OAuth2TokenService;
 import cn.iocoder.yudao.module.system.service.permission.PermissionService;
 import cn.iocoder.yudao.module.system.service.permission.RoleService;
@@ -54,6 +56,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import static cn.iocoder.yudao.framework.common.exception.util.ServiceExceptionUtil.exception;
 import static cn.iocoder.yudao.framework.common.util.collection.CollectionUtils.*;
+import static cn.iocoder.yudao.framework.common.util.servlet.ServletUtils.getClientIP;
 import static cn.iocoder.yudao.module.system.enums.ErrorCodeConstants.*;
 import static cn.iocoder.yudao.module.system.enums.LogRecordConstants.*;
 
@@ -98,6 +101,9 @@ public class AdminUserServiceImpl implements AdminUserService {
 
     @Resource
     private AdminUserProducer adminUserProducer;
+
+    @Resource
+    private EmailCodeService emailCodeService;
 
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -193,6 +199,27 @@ public class AdminUserServiceImpl implements AdminUserService {
 
         // 3. 昵称 / 头像变化时，发送消息供下游订阅（如 IM 模块推 FRIEND_INFO_UPDATED）
         publishUserProfileUpdatedIfChanged(oldUser, reqVO.getNickname(), reqVO.getAvatar());
+    }
+
+    @Override
+    public void sendUserProfileEmailCode(Long id, String email) {
+        AdminUserDO user = validateUserExists(id);
+        if (StrUtil.equalsIgnoreCase(user.getEmail(), email)) {
+            throw exception(USER_EMAIL_EXISTS);
+        }
+        validateEmailUnique(id, email);
+        emailCodeService.sendCode(email, EmailCodeSceneEnum.ADMIN_UPDATE_EMAIL.getScene(), getClientIP());
+    }
+
+    @Override
+    public void updateUserProfileEmail(Long id, String email, String code) {
+        AdminUserDO user = validateUserExists(id);
+        if (StrUtil.equalsIgnoreCase(user.getEmail(), email)) {
+            throw exception(USER_EMAIL_EXISTS);
+        }
+        emailCodeService.useCode(email, code, EmailCodeSceneEnum.ADMIN_UPDATE_EMAIL.getScene(), getClientIP());
+        validateEmailUnique(id, email);
+        userMapper.updateById(new AdminUserDO().setId(id).setEmail(email));
     }
 
     /**

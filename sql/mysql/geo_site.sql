@@ -1,4 +1,4 @@
--- GEO site table + Site Management button permissions. Custom — not product seed.
+-- GEO site table + Sites button permissions. Custom — not product seed.
 SET NAMES utf8mb4;
 
 CREATE TABLE IF NOT EXISTS `geo_site` (
@@ -19,7 +19,7 @@ CREATE TABLE IF NOT EXISTS `geo_site` (
   INDEX `idx_geo_site_tenant_status` (`tenant_id`, `status`) USING BTREE
 ) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_unicode_ci COMMENT = 'GEO site';
 
--- Leaf permission + buttons under Site Management (12941)
+-- Leaf permission + buttons under Sites (12941)
 UPDATE `system_menu` SET
   `permission`='geo:site:query', `updater`='1', `update_time`=NOW()
 WHERE `id`=12941;
@@ -40,7 +40,7 @@ SET menu_ids = REPLACE(menu_ids, ',13177]', ',13177,13180,13181,13182]'),
     updater = '1', update_time = NOW()
 WHERE id = 100 AND menu_ids NOT LIKE '%13180%';
 
--- Grant buttons to any role that already has Site Management (12941)
+-- Grant buttons to any role that already has Sites (12941)
 INSERT INTO system_role_menu (role_id, menu_id, creator, create_time, updater, update_time, deleted, tenant_id)
 SELECT rm.role_id, m.id, '1', NOW(), '1', NOW(), b'0', rm.tenant_id
 FROM system_role_menu rm

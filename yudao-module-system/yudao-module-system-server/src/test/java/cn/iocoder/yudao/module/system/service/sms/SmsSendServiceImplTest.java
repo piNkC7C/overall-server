@@ -30,6 +30,8 @@ import static cn.iocoder.yudao.framework.test.core.util.AssertUtils.assertServic
 import static cn.iocoder.yudao.framework.test.core.util.RandomUtils.*;
 import static cn.iocoder.yudao.module.system.enums.ErrorCodeConstants.*;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
@@ -88,6 +90,21 @@ public class SmsSendServiceImplTest extends BaseMockitoUnitTest {
         verify(smsProducer).sendSmsSendMessage(eq(smsLogId), eq(user.getMobile()),
                 eq(template.getChannelId()), eq(template.getApiTemplateId()),
                 eq(Lists.newArrayList(new KeyValue<>("code", "1234"), new KeyValue<>("op", "login"))));
+    }
+
+    @Test
+    public void testSendSingleSmsToAdmin_noMobileSkips() {
+        Long userId = randomLongId();
+        String templateCode = randomString();
+        Map<String, Object> templateParams = MapUtil.<String, Object>builder().put("code", "1234").build();
+        AdminUserDO user = randomPojo(AdminUserDO.class, o -> o.setMobile(null));
+        when(adminUserService.getUser(eq(userId))).thenReturn(user);
+
+        Long result = smsSendService.sendSingleSmsToAdmin(null, userId, templateCode, templateParams);
+
+        assertNull(result);
+        verify(smsProducer, never()).sendSmsSendMessage(any(), any(), any(), any(), any());
+        verify(smsLogService, never()).createSmsLog(any(), any(), any(), any(), any(), any(), any());
     }
 
     @Test

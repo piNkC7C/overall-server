@@ -66,6 +66,23 @@ public interface AdminUserService {
     void updateUserProfile(Long id, @Valid UserProfileUpdateReqVO reqVO);
 
     /**
+     * 向新邮箱发送换绑验证码（已登录）
+     *
+     * @param id 用户编号
+     * @param email 新邮箱
+     */
+    void sendUserProfileEmailCode(Long id, String email);
+
+    /**
+     * 校验验证码后换绑邮箱
+     *
+     * @param id 用户编号
+     * @param email 新邮箱
+     * @param code 验证码
+     */
+    void updateUserProfileEmail(Long id, String email, String code);
+
+    /**
      * 修改用户个人密码
      *
      * @param id 用户编号

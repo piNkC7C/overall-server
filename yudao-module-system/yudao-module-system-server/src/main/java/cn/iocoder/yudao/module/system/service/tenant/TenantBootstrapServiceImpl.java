@@ -25,7 +25,7 @@ import java.util.Set;
 import static java.util.Collections.singleton;
 
 /**
- * 客户租户开通：五内置角色 + 总部/销售部 + 三角色默认用户
+ * 客户租户开通：五内置角色 + 总部/销售部 + 仅注册管理员用户（邮箱必填，不种其它默认账号）
  */
 @Service
 public class TenantBootstrapServiceImpl implements TenantBootstrapService {
@@ -71,21 +71,11 @@ public class TenantBootstrapServiceImpl implements TenantBootstrapService {
         permissionService.assignRoleDataScope(roleIds.get(RoleCodeEnum.CRM_USER),
                 DataScopeEnum.SELF.getScope(), Collections.emptySet());
 
-        // 3. 默认用户
+        // 3. 仅注册管理员（邮箱必填；CSO/Sale-Staff 角色保留，账号由租户自行创建）
         String email = StrUtil.blankToDefault(createReqVO.getEmail(), createReqVO.getUsername() + "@example.com");
         String password = createReqVO.getPassword();
-        Long adminUserId = createUser(createReqVO.getUsername(), createReqVO.getContactName(),
+        return createUser(createReqVO.getUsername(), createReqVO.getContactName(),
                 email, createReqVO.getContactMobile(), password, hqId, roleIds.get(RoleCodeEnum.TENANT_ADMIN));
-
-        String salesLeadUser = uniqueUsername(createReqVO.getUsername(), "cso");
-        createUser(salesLeadUser, "Sales Lead", aliasEmail(email, "cso"),
-                null, password, salesId, roleIds.get(RoleCodeEnum.CRM_ADMIN));
-
-        String salesUser = uniqueUsername(createReqVO.getUsername(), "sale");
-        createUser(salesUser, "Sales Staff", aliasEmail(email, "sale"),
-                null, password, salesId, roleIds.get(RoleCodeEnum.CRM_USER));
-
-        return adminUserId;
     }
 
     private Long createDept(String name, Long parentId, int sort) {
@@ -109,27 +99,5 @@ public class TenantBootstrapServiceImpl implements TenantBootstrapService {
         Long userId = userService.createUser(user);
         permissionService.assignUserRole(userId, singleton(roleId));
         return userId;
-    }
-
-    private static String uniqueUsername(String base, String suffix) {
-        String cleaned = StrUtil.blankToDefault(base, "user").replaceAll("[^a-zA-Z0-9]", "");
-        // 先截断前缀再拼后缀，保证满 30 位的账号也能派生出不同的用户名
-        int maxBase = 30 - suffix.length();
-        if (cleaned.length() > maxBase) {
-            cleaned = cleaned.substring(0, maxBase);
-        }
-        String raw = cleaned + suffix;
-        if (raw.length() < 4) {
-            raw = raw + "user";
-        }
-        return raw;
-    }
-
-    private static String aliasEmail(String email, String tag) {
-        if (StrUtil.isBlank(email) || !email.contains("@")) {
-            return tag + "@example.com";
-        }
-        int at = email.indexOf('@');
-        return email.substring(0, at) + "+" + tag + email.substring(at);
     }
 }

@@ -20,21 +20,21 @@ CREATE TABLE IF NOT EXISTS `system_mail_code` (
   KEY `idx_email` (`email`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
--- Top-level: Site list leaf; Social/Content directories
+-- Top-level short names（与 AI Monitoring 同级：Sites / Social / Content）
 UPDATE `system_menu` SET
-  `name`='Site Management', `permission`='geo:site:query', `type`=2, `sort`=2, `parent_id`=0,
+  `name`='Sites', `permission`='geo:site:query', `type`=2, `sort`=2, `parent_id`=0,
   `path`='/site-builder', `icon`='ep:house', `component`='geo/site/index', `component_name`='GeoSite',
   `status`=0, `visible`=b'1', `keep_alive`=b'1', `always_show`=b'1', `updater`='1', `update_time`=NOW(), `deleted`=b'0'
 WHERE `id`=12941;
 
 UPDATE `system_menu` SET
-  `name`='Social Accounts', `permission`='', `type`=1, `sort`=3, `parent_id`=0,
+  `name`='Social', `permission`='', `type`=1, `sort`=3, `parent_id`=0,
   `path`='/social-account', `icon`='ep:share', `component`=NULL, `component_name`=NULL,
   `status`=0, `visible`=b'1', `keep_alive`=b'1', `always_show`=b'1', `updater`='1', `update_time`=NOW(), `deleted`=b'0'
 WHERE `id`=12942;
 
 UPDATE `system_menu` SET
-  `name`='Content Management', `permission`='', `type`=1, `sort`=4, `parent_id`=0,
+  `name`='Content', `permission`='', `type`=1, `sort`=4, `parent_id`=0,
   `path`='/content-mgmt', `icon`='ep:document', `component`=NULL, `component_name`=NULL,
   `status`=0, `visible`=b'1', `keep_alive`=b'1', `always_show`=b'1', `updater`='1', `update_time`=NOW(), `deleted`=b'0'
 WHERE `id`=12943;
@@ -54,7 +54,7 @@ VALUES
 (13121,'Publish sources','geo:channel:query',2,1,12942,'channel','ep:connection','geo/channel/index','GeoChannel',0,b'1',b'1',b'1','1',NOW(),'1',NOW(),b'0'),
 (13122,'Publish jobs','geo:publish-job:query',2,2,12942,'publish-job','ep:promotion','geo/publish-job/index','GeoPublishJob',0,b'1',b'1',b'1','1',NOW(),'1',NOW(),b'0');
 
--- Site Management buttons (see also geo_site.sql)
+-- Sites buttons (see also geo_site.sql)
 DELETE FROM system_role_menu WHERE menu_id IN (13180,13181,13182);
 DELETE FROM system_menu WHERE id IN (13180,13181,13182);
 INSERT INTO `system_menu`

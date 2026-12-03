@@ -4,6 +4,8 @@ import cn.hutool.core.collection.CollUtil;
 import cn.iocoder.yudao.framework.common.pojo.CommonResult;
 import cn.iocoder.yudao.framework.datapermission.core.annotation.DataPermission;
 import cn.iocoder.yudao.module.system.controller.admin.user.vo.profile.UserProfileRespVO;
+import cn.iocoder.yudao.module.system.controller.admin.user.vo.profile.UserProfileSendEmailCodeReqVO;
+import cn.iocoder.yudao.module.system.controller.admin.user.vo.profile.UserProfileUpdateEmailReqVO;
 import cn.iocoder.yudao.module.system.controller.admin.user.vo.profile.UserProfileUpdatePasswordReqVO;
 import cn.iocoder.yudao.module.system.controller.admin.user.vo.profile.UserProfileUpdateReqVO;
 import cn.iocoder.yudao.module.system.convert.user.UserConvert;
@@ -66,6 +68,20 @@ public class UserProfileController {
     @Operation(summary = "修改用户个人信息")
     public CommonResult<Boolean> updateUserProfile(@Valid @RequestBody UserProfileUpdateReqVO reqVO) {
         userService.updateUserProfile(getLoginUserId(), reqVO);
+        return success(true);
+    }
+
+    @PostMapping("/send-email-code")
+    @Operation(summary = "向新邮箱发送换绑验证码")
+    public CommonResult<Boolean> sendUserProfileEmailCode(@Valid @RequestBody UserProfileSendEmailCodeReqVO reqVO) {
+        userService.sendUserProfileEmailCode(getLoginUserId(), reqVO.getEmail());
+        return success(true);
+    }
+
+    @PutMapping("/update-email")
+    @Operation(summary = "校验验证码后换绑邮箱")
+    public CommonResult<Boolean> updateUserProfileEmail(@Valid @RequestBody UserProfileUpdateEmailReqVO reqVO) {
+        userService.updateUserProfileEmail(getLoginUserId(), reqVO.getEmail(), reqVO.getCode());
         return success(true);
     }
 
