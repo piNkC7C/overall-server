@@ -17,7 +17,8 @@ public class BpmTenantBootstrapListener {
     @EventListener
     public void onTenantCreated(TenantCreatedEvent event) {
         try {
-            crmBpmModelInitializer.seedForTenant(event.getTenantId());
+            // contactUserId 仅作流程 manager 优选；抄送用角色 tenant_admin（Overall 除外）
+            crmBpmModelInitializer.seedForTenant(event.getTenantId(), event.getContactUserId());
         } catch (Exception ex) {
             log.warn("[BpmTenantBootstrap] tenantId={} failed: {}", event.getTenantId(), ex.getMessage());
         }

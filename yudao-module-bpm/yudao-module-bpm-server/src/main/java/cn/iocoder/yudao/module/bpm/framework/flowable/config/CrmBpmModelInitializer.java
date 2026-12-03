@@ -26,6 +26,7 @@ import cn.iocoder.yudao.module.bpm.framework.flowable.core.util.FlowableUtils;
 import cn.iocoder.yudao.module.bpm.service.definition.BpmCategoryService;
 import cn.iocoder.yudao.module.bpm.service.definition.BpmModelService;
 import cn.iocoder.yudao.module.bpm.service.definition.BpmProcessDefinitionService;
+import cn.iocoder.yudao.framework.tenant.core.context.TenantContextHolder;
 import cn.iocoder.yudao.module.system.api.permission.PermissionApi;
 import cn.iocoder.yudao.module.system.api.permission.RoleApi;
 import cn.iocoder.yudao.module.system.api.permission.dto.RoleRespDTO;
@@ -52,11 +53,11 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
- * CRM 合同/回款审批流程模型初始化（对齐 ERP glks-admin 现网结构）：
+ * CRM 合同/回款审批流程模型初始化：
  * <ul>
  *   <li>发起人 → 并行分支（审批人 ‖ 抄送人）→ 结束</li>
  *   <li>审批：{@code crm_admin} 角色</li>
- *   <li>抄送：指定成员 admin（用户 1）</li>
+ *   <li>抄送：超级租户 Overall 指定成员 userId=1（Admin）；其它租户抄送角色 {@code tenant_admin}</li>
  * </ul>
  */
 @Component
@@ -68,10 +69,13 @@ public class CrmBpmModelInitializer implements ApplicationRunner {
     public static final String CONTRACT_KEY = "crm-contract-audit";
     public static final String RECEIVABLE_KEY = "crm-receivable-audit";
 
+    /** 超级租户 id（与 TenantMenuTemplate.TEMPLATE_TENANT_ID 一致） */
+    private static final long OVERALL_TENANT_ID = 1L;
+    /** Overall 抄送：指定成员 Admin */
+    private static final Long OVERALL_COPY_USER_ID = 1L;
+    private static final String OVERALL_COPY_SHOW_NAME = "Admin";
+    /** 无管理员用户时流程 manager 兜底 */
     private static final Long FALLBACK_MANAGER_USER_ID = 1L;
-    /** 与 ERP 一致：抄送给系统管理员 */
-    private static final Long COPY_USER_ID = 1L;
-    private static final String COPY_USER_SHOW_NAME = "Admin";
 
     private static final int BTN_APPROVE = 1;
     private static final int BTN_REJECT = 2;
@@ -109,33 +113,44 @@ public class CrmBpmModelInitializer implements ApplicationRunner {
         }
         for (Long tenantId : tenantIds) {
             try {
-                TenantUtils.execute(tenantId, this::initTenant);
+                TenantUtils.execute(tenantId, () -> initTenant(null));
             } catch (Exception ex) {
                 log.warn("[run][租户({}) CRM BPM 模型初始化失败]", tenantId, ex);
             }
         }
     }
 
-    /** 新租户开通后立即种子合同/回款模型 */
-    public void seedForTenant(Long tenantId) {
-        TenantUtils.execute(tenantId, this::initTenant);
+    /** 新租户开通后立即种子合同/回款模型；{@code contactUserId} 为租户管理员用户 id */
+    public void seedForTenant(Long tenantId, Long contactUserId) {
+        TenantUtils.execute(tenantId, () -> initTenant(contactUserId));
     }
 
-    private void initTenant() {
+    /** @deprecated 请用 {@link #seedForTenant(Long, Long)} */
+    @Deprecated
+    public void seedForTenant(Long tenantId) {
+        seedForTenant(tenantId, null);
+    }
+
+    private void initTenant(Long preferredContactUserId) {
         ensureCategory();
         RoleIds roleIds = resolveRoleIds();
         if (roleIds.approveRoleId() == null) {
             log.warn("[initTenant][缺少 crm_admin 角色，跳过 CRM 审批模型初始化]");
             return;
         }
-        List<Long> managerUserIds = resolveManagerUserIds(roleIds);
+        CopyTarget copyTarget = resolveCopyTarget(roleIds);
+        if (copyTarget == null) {
+            log.warn("[initTenant][无法解析抄送目标，跳过 CRM 审批模型初始化]");
+            return;
+        }
+        List<Long> managerUserIds = resolveManagerUserIds(roleIds, preferredContactUserId);
         // 流程名用英文：站内信占位符 + glossary-zh（合同审批 / 回款审批）
         ensureModel(CONTRACT_KEY, "Contract approval",
                 "/crm/contract", "/crm/contract/detail/index.vue",
-                roleIds, managerUserIds);
+                roleIds, managerUserIds, copyTarget);
         ensureModel(RECEIVABLE_KEY, "Payment approval",
                 "/crm/receivable", "/crm/receivable/detail/index.vue",
-                roleIds, managerUserIds);
+                roleIds, managerUserIds, copyTarget);
     }
 
     private void ensureCategory() {
@@ -156,7 +171,9 @@ public class CrmBpmModelInitializer implements ApplicationRunner {
         roleApi.createRoleIfAbsent(RoleCodeEnum.ADMIN.getCode(), RoleCodeEnum.ADMIN.getName()).checkError();
         roleApi.createRoleIfAbsent(RoleCodeEnum.CRM_ADMIN.getCode(), RoleCodeEnum.CRM_ADMIN.getName()).checkError();
 
+        // 含 tenant_admin：客户租户顶层；Overall 仅有 super_admin
         List<String> codes = Arrays.asList(
+                RoleCodeEnum.TENANT_ADMIN.getCode(),
                 RoleCodeEnum.SUPER_ADMIN.getCode(),
                 RoleCodeEnum.ADMIN.getCode(),
                 RoleCodeEnum.CRM_ADMIN.getCode());
@@ -169,35 +186,77 @@ public class CrmBpmModelInitializer implements ApplicationRunner {
         Long approveRoleId = approveRole != null ? approveRole.getId() : null;
         String approveRoleName = approveRole != null ? approveRole.getName() : null;
 
-        List<Long> managerRoleIds = new ArrayList<>(3);
-        for (String code : codes) {
-            RoleRespDTO role = roleMap.get(code);
-            if (role != null) {
-                managerRoleIds.add(role.getId());
+        RoleRespDTO tenantAdminRole = roleMap.get(RoleCodeEnum.TENANT_ADMIN.getCode());
+        Long tenantAdminRoleId = tenantAdminRole != null ? tenantAdminRole.getId() : null;
+        String tenantAdminRoleName = tenantAdminRole != null ? tenantAdminRole.getName() : null;
+
+        Long superAdminRoleId = optionalRoleId(roleMap, RoleCodeEnum.SUPER_ADMIN);
+        Long adminRoleId = optionalRoleId(roleMap, RoleCodeEnum.ADMIN);
+
+        List<Long> managerRoleIds = new ArrayList<>(4);
+        for (Long id : Arrays.asList(tenantAdminRoleId, superAdminRoleId, adminRoleId, approveRoleId)) {
+            if (id != null && !managerRoleIds.contains(id)) {
+                managerRoleIds.add(id);
             }
         }
-        return new RoleIds(approveRoleId, approveRoleName, managerRoleIds);
+        return new RoleIds(approveRoleId, approveRoleName, tenantAdminRoleId, tenantAdminRoleName, managerRoleIds);
     }
 
-    private List<Long> resolveManagerUserIds(RoleIds roleIds) {
-        if (CollUtil.isEmpty(roleIds.managerRoleIds())) {
-            return Collections.singletonList(FALLBACK_MANAGER_USER_ID);
+    private static Long optionalRoleId(Map<String, RoleRespDTO> roleMap, RoleCodeEnum code) {
+        RoleRespDTO role = roleMap.get(code.getCode());
+        return role != null ? role.getId() : null;
+    }
+
+    private List<Long> resolveManagerUserIds(RoleIds roleIds, Long preferredContactUserId) {
+        List<Long> userIds = new ArrayList<>();
+        if (preferredContactUserId != null) {
+            userIds.add(preferredContactUserId);
         }
-        Set<Long> userIds = permissionApi.getUserRoleIdListByRoleIds(roleIds.managerRoleIds()).getCheckedData();
-        if (CollUtil.isNotEmpty(userIds)) {
-            return new ArrayList<>(userIds);
+        if (CollUtil.isNotEmpty(roleIds.managerRoleIds())) {
+            Set<Long> fromRoles = permissionApi.getUserRoleIdListByRoleIds(roleIds.managerRoleIds()).getCheckedData();
+            if (CollUtil.isNotEmpty(fromRoles)) {
+                for (Long id : fromRoles) {
+                    if (!userIds.contains(id)) {
+                        userIds.add(id);
+                    }
+                }
+            }
         }
-        return Collections.singletonList(FALLBACK_MANAGER_USER_ID);
+        if (userIds.isEmpty()) {
+            userIds.add(FALLBACK_MANAGER_USER_ID);
+        }
+        return userIds;
+    }
+
+    /**
+     * Overall：抄送指定成员 userId=1（Admin）。其它租户：抄送角色 tenant_admin。
+     */
+    private CopyTarget resolveCopyTarget(RoleIds roleIds) {
+        Long tenantId = TenantContextHolder.getTenantId();
+        if (tenantId != null && tenantId == OVERALL_TENANT_ID) {
+            return new CopyTarget(BpmTaskCandidateStrategyEnum.USER.getStrategy(),
+                    String.valueOf(OVERALL_COPY_USER_ID),
+                    "Specified members: " + OVERALL_COPY_SHOW_NAME);
+        }
+        if (roleIds.tenantAdminRoleId() == null) {
+            log.warn("[resolveCopyTarget][租户({})缺少 tenant_admin 角色，无法配置抄送]", tenantId);
+            return null;
+        }
+        String roleName = StrUtil.blankToDefault(roleIds.tenantAdminRoleName(),
+                RoleCodeEnum.TENANT_ADMIN.getName());
+        return new CopyTarget(BpmTaskCandidateStrategyEnum.ROLE.getStrategy(),
+                String.valueOf(roleIds.tenantAdminRoleId()),
+                "Specified roles: " + roleName);
     }
 
     private void ensureModel(String key, String name, String createPath, String viewPath,
-                             RoleIds roleIds, List<Long> managerUserIds) {
+                             RoleIds roleIds, List<Long> managerUserIds, CopyTarget copyTarget) {
         Model model = repositoryService.createModelQuery()
                 .modelTenantId(FlowableUtils.getTenantId())
                 .modelKey(key)
                 .singleResult();
         ProcessDefinition active = processDefinitionService.getActiveProcessDefinition(key);
-        BpmModelSaveReqVO reqVO = buildModelReq(key, name, createPath, viewPath, roleIds, managerUserIds);
+        BpmModelSaveReqVO reqVO = buildModelReq(key, name, createPath, viewPath, roleIds, managerUserIds, copyTarget);
 
         if (model == null) {
             String modelId = modelService.createModel(reqVO);
@@ -304,7 +363,7 @@ public class CrmBpmModelInitializer implements ApplicationRunner {
     }
 
     private BpmModelSaveReqVO buildModelReq(String key, String name, String createPath, String viewPath,
-                                            RoleIds roleIds, List<Long> managerUserIds) {
+                                            RoleIds roleIds, List<Long> managerUserIds, CopyTarget copyTarget) {
         BpmSimpleModelNodeVO endNode = new BpmSimpleModelNodeVO()
                 .setId("EndEvent")
                 .setName(BpmSimpleModelNodeTypeEnum.END_NODE.getName())
@@ -349,14 +408,14 @@ public class CrmBpmModelInitializer implements ApplicationRunner {
                 .setShowText("Run in parallel, no condition needed")
                 .setChildNode(approveNode);
 
-        // 并行分支 2：抄送人（指定成员 Admin），与审批并行
+        // 并行分支 2：Overall=指定用户 1；其它租户=角色 tenant_admin
         BpmSimpleModelNodeVO copyNode = new BpmSimpleModelNodeVO()
                 .setId("Activity_" + IdUtil.fastSimpleUUID())
                 .setName("Cc")
                 .setType(BpmSimpleModelNodeTypeEnum.COPY_NODE.getType())
-                .setCandidateStrategy(BpmTaskCandidateStrategyEnum.USER.getStrategy())
-                .setCandidateParam(String.valueOf(COPY_USER_ID))
-                .setShowText("Specified members: " + COPY_USER_SHOW_NAME);
+                .setCandidateStrategy(copyTarget.strategy())
+                .setCandidateParam(copyTarget.param())
+                .setShowText(copyTarget.showText());
 
         BpmSimpleModelNodeVO copyBranch = new BpmSimpleModelNodeVO()
                 .setId("Flow_" + IdUtil.fastSimpleUUID())
@@ -422,7 +481,12 @@ public class CrmBpmModelInitializer implements ApplicationRunner {
         return setting;
     }
 
-    private record RoleIds(Long approveRoleId, String approveRoleName, List<Long> managerRoleIds) {
+    private record RoleIds(Long approveRoleId, String approveRoleName,
+                           Long tenantAdminRoleId, String tenantAdminRoleName,
+                           List<Long> managerRoleIds) {
+    }
+
+    private record CopyTarget(Integer strategy, String param, String showText) {
     }
 
 }

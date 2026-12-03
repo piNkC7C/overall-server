@@ -2,10 +2,12 @@ package cn.iocoder.yudao.module.system.service.tenant;
 
 import cn.hutool.core.util.StrUtil;
 import cn.iocoder.yudao.framework.common.enums.CommonStatusEnum;
+import cn.iocoder.yudao.framework.tenant.core.util.TenantUtils;
 import cn.iocoder.yudao.module.system.controller.admin.dept.vo.dept.DeptSaveReqVO;
 import cn.iocoder.yudao.module.system.controller.admin.permission.vo.role.RoleSaveReqVO;
 import cn.iocoder.yudao.module.system.controller.admin.tenant.vo.tenant.TenantSaveReqVO;
 import cn.iocoder.yudao.module.system.controller.admin.user.vo.user.UserSaveReqVO;
+import cn.iocoder.yudao.module.system.dal.dataobject.permission.RoleDO;
 import cn.iocoder.yudao.module.system.dal.dataobject.tenant.TenantPackageDO;
 import cn.iocoder.yudao.module.system.enums.permission.DataScopeEnum;
 import cn.iocoder.yudao.module.system.enums.permission.RoleCodeEnum;
@@ -19,13 +21,16 @@ import org.springframework.stereotype.Service;
 
 import java.util.Collections;
 import java.util.EnumMap;
+import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
 import static java.util.Collections.singleton;
 
 /**
- * 客户租户开通：五内置角色 + 总部/销售部 + 仅注册管理员用户（邮箱必填，不种其它默认账号）
+ * 客户租户开通：五内置角色 + 总部/销售部 + 仅注册管理员用户（邮箱必填，不种其它默认账号）。
+ * 角色菜单：tenant_admin = 套餐全量；其余按 Overall 同职责角色 ∩ 套餐。
  */
 @Service
 public class TenantBootstrapServiceImpl implements TenantBootstrapService {
@@ -42,6 +47,7 @@ public class TenantBootstrapServiceImpl implements TenantBootstrapService {
     @Override
     public Long bootstrap(TenantPackageDO tenantPackage, TenantSaveReqVO createReqVO) {
         Set<Long> packageMenus = tenantPackage.getMenuIds();
+        Map<String, Set<Long>> overallRoleMenus = loadOverallRoleMenuTemplates();
         Map<RoleCodeEnum, Long> roleIds = new EnumMap<>(RoleCodeEnum.class);
 
         // 1. 五角色
@@ -51,7 +57,11 @@ public class TenantBootstrapServiceImpl implements TenantBootstrapService {
             RoleSaveReqVO roleReq = new RoleSaveReqVO();
             roleReq.setName(code.getName()).setCode(code.getCode()).setSort(code.ordinal()).setRemark("BUILTIN");
             Long roleId = roleService.createRole(roleReq, RoleTypeEnum.SYSTEM.getType());
-            permissionService.assignRoleMenu(roleId, TenantMenuTemplate.menusForRole(code, packageMenus));
+            String templateCode = TenantMenuTemplate.overallTemplateRoleCode(code);
+            Set<Long> templateMenus = templateCode == null ? null
+                    : overallRoleMenus.getOrDefault(templateCode, Collections.emptySet());
+            permissionService.assignRoleMenu(roleId,
+                    TenantMenuTemplate.menusForRole(code, packageMenus, templateMenus));
             roleIds.put(code, roleId);
         }
 
@@ -76,6 +86,23 @@ public class TenantBootstrapServiceImpl implements TenantBootstrapService {
         String password = createReqVO.getPassword();
         return createUser(createReqVO.getUsername(), createReqVO.getContactName(),
                 email, createReqVO.getContactMobile(), password, hqId, roleIds.get(RoleCodeEnum.TENANT_ADMIN));
+    }
+
+    /** 读 Overall（tenant_id=1）各模板角色当前菜单。 */
+    private Map<String, Set<Long>> loadOverallRoleMenuTemplates() {
+        return TenantUtils.execute(TenantMenuTemplate.TEMPLATE_TENANT_ID, () -> {
+            Map<String, Set<Long>> map = new HashMap<>();
+            List<RoleDO> roles = roleService.getRoleList();
+            for (RoleDO role : roles) {
+                String code = role.getCode();
+                if ("admin".equals(code) || "user".equals(code)
+                        || RoleCodeEnum.CRM_ADMIN.getCode().equals(code)
+                        || RoleCodeEnum.CRM_USER.getCode().equals(code)) {
+                    map.put(code, permissionService.getRoleMenuListByRoleId(role.getId()));
+                }
+            }
+            return map;
+        });
     }
 
     private Long createDept(String name, Long parentId, int sort) {
