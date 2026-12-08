@@ -27,6 +27,20 @@ TRUNCATE TABLE bpm_schedule;
 -- ========== GEO 建站（本地站点，可演示清理）==========
 TRUNCATE TABLE geo_site;
 
+-- ========== GEO 内容运行态（保留 geo_ai_model / geo_prompt 配置）==========
+TRUNCATE TABLE geo_url_import_job_log;
+TRUNCATE TABLE geo_url_import_job;
+TRUNCATE TABLE geo_knowledge_chunk;
+TRUNCATE TABLE geo_knowledge_base;
+TRUNCATE TABLE geo_enterprise_knowledge;
+TRUNCATE TABLE geo_keyword;
+TRUNCATE TABLE geo_keyword_library;
+TRUNCATE TABLE geo_title;
+TRUNCATE TABLE geo_title_library;
+TRUNCATE TABLE geo_image;
+TRUNCATE TABLE geo_image_library;
+TRUNCATE TABLE geo_author;
+
 -- ========== 站内信消息（保留 system_notify_template）==========
 TRUNCATE TABLE system_notify_message;
 

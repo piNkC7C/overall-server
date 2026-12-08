@@ -1,0 +1,22 @@
+package cn.iocoder.yudao.module.geo.service.title;
+
+import cn.iocoder.yudao.framework.common.pojo.PageResult;
+import cn.iocoder.yudao.module.geo.controller.admin.title.vo.GeoTitleLibraryPageReqVO;
+import cn.iocoder.yudao.module.geo.controller.admin.title.vo.GeoTitleLibrarySaveReqVO;
+import cn.iocoder.yudao.module.geo.dal.dataobject.title.GeoTitleLibraryDO;
+
+import java.util.List;
+
+public interface GeoTitleLibraryService {
+
+    Long create(GeoTitleLibrarySaveReqVO createReqVO);
+
+    void update(GeoTitleLibrarySaveReqVO updateReqVO);
+
+    void delete(Long id);
+
+    GeoTitleLibraryDO get(Long id);
+
+    PageResult<GeoTitleLibraryDO> getPage(GeoTitleLibraryPageReqVO pageReqVO);
+
+}
