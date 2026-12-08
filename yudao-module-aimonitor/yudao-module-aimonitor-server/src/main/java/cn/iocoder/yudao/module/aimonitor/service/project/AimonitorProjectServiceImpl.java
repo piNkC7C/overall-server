@@ -2,6 +2,7 @@ package cn.iocoder.yudao.module.aimonitor.service.project;
 
 import cn.hutool.core.collection.CollUtil;
 import cn.hutool.core.util.StrUtil;
+import cn.iocoder.yudao.framework.algorithm.core.AlgorithmHttpClient;
 import cn.iocoder.yudao.framework.common.pojo.PageResult;
 import cn.iocoder.yudao.framework.common.util.json.JsonUtils;
 import cn.iocoder.yudao.module.aimonitor.controller.admin.project.vo.AimonitorProjectCreateReqVO;
@@ -18,6 +19,7 @@ import tools.jackson.databind.JsonNode;
 
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -40,35 +42,38 @@ public class AimonitorProjectServiceImpl implements AimonitorProjectService {
 
     @Override
     public Long createProject(AimonitorProjectCreateReqVO createReqVO) {
-        // 与算法一致：品牌 + 官网 + 地区唯一（预检已拦，创建再兜底）
         assertProjectKeyAvailable(createReqVO.getBrandName(), createReqVO.getWebsite(), createReqVO.getCountry());
 
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("brand_name", createReqVO.getBrandName());
         putIfNotBlank(body, "website", createReqVO.getWebsite());
-        if (CollUtil.isNotEmpty(createReqVO.getKeywords())) {
-            body.put("keywords", createReqVO.getKeywords());
-        }
-        putIfNotBlank(body, "prompt_source", createReqVO.getPromptSource());
+        putIfNotBlank(body, "name", createReqVO.getName());
         putIfNotBlank(body, "country", createReqVO.getCountry());
+        // null = 按国家自动匹配；空白串也按 null 转发
+        if (createReqVO.getQueryLanguage() != null) {
+            body.put("query_language", StrUtil.isBlank(createReqVO.getQueryLanguage())
+                    ? null : createReqVO.getQueryLanguage().trim());
+        }
+        putIfNotBlank(body, "report_language", createReqVO.getReportLanguage());
         if (CollUtil.isNotEmpty(createReqVO.getPlatforms())) {
             body.put("platforms", createReqVO.getPlatforms());
         }
         putIfNotBlank(body, "category", createReqVO.getCategory());
         putIfNotBlank(body, "business_type", createReqVO.getBusinessType());
         putIfNotBlank(body, "service_area", createReqVO.getServiceArea());
-        if (createReqVO.getMerchantProfile() != null) {
-            body.put("merchant_profile", createReqVO.getMerchantProfile());
+        if (CollUtil.isNotEmpty(createReqVO.getOfficialDomains())) {
+            body.put("official_domains", createReqVO.getOfficialDomains());
+        }
+        if (CollUtil.isNotEmpty(createReqVO.getAliases())) {
+            body.put("aliases", createReqVO.getAliases());
         }
         if (CollUtil.isNotEmpty(createReqVO.getSeedCompetitors())) {
             body.put("seed_competitors", createReqVO.getSeedCompetitors());
         }
-        if (CollUtil.isNotEmpty(createReqVO.getDetectedKeywords())) {
-            body.put("detected_keywords", createReqVO.getDetectedKeywords());
+        if (CollUtil.isNotEmpty(createReqVO.getKeywords())) {
+            body.put("keywords", createReqVO.getKeywords());
         }
-        if (createReqVO.getPromptsPerDirection() != null) {
-            body.put("prompts_per_direction", createReqVO.getPromptsPerDirection());
-        }
+        putIfNotBlank(body, "summary", createReqVO.getSummary());
         body.put("start_scan", createReqVO.getStartScan() == null || createReqVO.getStartScan());
 
         JsonNode resp = algorithmClient.createProject(body);
@@ -89,8 +94,8 @@ public class AimonitorProjectServiceImpl implements AimonitorProjectService {
         row.setCategory(firstNonBlank(JsonUtils.getText(projectNode, "category"), createReqVO.getCategory()));
         row.setBusinessType(firstNonBlank(JsonUtils.getText(projectNode, "business_type"), createReqVO.getBusinessType()));
         row.setPlatforms(joinPlatforms(projectNode.get("platforms"), createReqVO.getPlatforms()));
-        row.setScanCount(intOrZero(projectNode.get("scan_count")));
-        row.setLastScanAt(parseTime(JsonUtils.getText(projectNode, "last_scan_at")));
+        row.setScanCount(0);
+        row.setLastScanAt(null);
         row.setRemark(createReqVO.getRemark());
         projectMapper.insert(row);
         return row.getId();
@@ -103,12 +108,27 @@ public class AimonitorProjectServiceImpl implements AimonitorProjectService {
         putIfNotBlank(body, "name", updateReqVO.getName());
         putIfNotBlank(body, "brand_name", updateReqVO.getBrandName());
         putIfNotBlank(body, "website", updateReqVO.getWebsite());
-        putIfNotBlank(body, "keyword", updateReqVO.getKeyword());
-        if (CollUtil.isNotEmpty(updateReqVO.getKeywords())) {
+        putIfNotBlank(body, "country", updateReqVO.getCountry());
+        if (updateReqVO.getQueryLanguage() != null) {
+            body.put("query_language", StrUtil.isBlank(updateReqVO.getQueryLanguage())
+                    ? null : updateReqVO.getQueryLanguage().trim());
+        }
+        putIfNotBlank(body, "report_language", updateReqVO.getReportLanguage());
+        putIfNotBlank(body, "business_type", updateReqVO.getBusinessType());
+        putIfNotBlank(body, "category", updateReqVO.getCategory());
+        putIfNotBlank(body, "service_area", updateReqVO.getServiceArea());
+        if (updateReqVO.getOfficialDomains() != null) {
+            body.put("official_domains", updateReqVO.getOfficialDomains());
+        }
+        if (updateReqVO.getAliases() != null) {
+            body.put("aliases", updateReqVO.getAliases());
+        }
+        if (updateReqVO.getSeedCompetitors() != null) {
+            body.put("seed_competitors", updateReqVO.getSeedCompetitors());
+        }
+        if (updateReqVO.getKeywords() != null) {
             body.put("keywords", updateReqVO.getKeywords());
         }
-        putIfNotBlank(body, "prompt_source", updateReqVO.getPromptSource());
-        putIfNotBlank(body, "country", updateReqVO.getCountry());
         if (CollUtil.isNotEmpty(updateReqVO.getPlatforms())) {
             body.put("platforms", updateReqVO.getPlatforms());
         }
@@ -142,23 +162,84 @@ public class AimonitorProjectServiceImpl implements AimonitorProjectService {
     }
 
     @Override
+    @SuppressWarnings("unchecked")
+    public List<Object> getProjectSummary(Integer limit) {
+        Long userId = getLoginUserId();
+        List<AimonitorProjectDO> locals = projectMapper.selectListByCreator(userId);
+        if (CollUtil.isEmpty(locals)) {
+            return List.of();
+        }
+        Map<String, AimonitorProjectDO> byAlgoId = new LinkedHashMap<>();
+        for (AimonitorProjectDO row : locals) {
+            if (StrUtil.isNotBlank(row.getAlgorithmProjectId())) {
+                byAlgoId.put(row.getAlgorithmProjectId(), row);
+            }
+        }
+        if (byAlgoId.isEmpty()) {
+            return List.of();
+        }
+
+        JsonNode algoSummary = algorithmClient.getProjectsSummary(limit != null ? limit : 50);
+        if (algoSummary == null || !algoSummary.isArray()) {
+            return List.of();
+        }
+
+        List<Object> result = new ArrayList<>();
+        for (JsonNode item : algoSummary) {
+            JsonNode projectNode = item.get("project");
+            String algoId = projectNode == null ? null : JsonUtils.getText(projectNode, "id");
+            AimonitorProjectDO local = algoId == null ? null : byAlgoId.get(algoId);
+            if (local == null) {
+                continue;
+            }
+            Map<String, Object> copied = JsonUtils.parseObject(item.toString(), Map.class);
+            if (copied == null) {
+                continue;
+            }
+            Object projectObj = copied.get("project");
+            if (projectObj instanceof Map<?, ?> projectMapRaw) {
+                Map<String, Object> projectMap = new LinkedHashMap<>();
+                for (Map.Entry<?, ?> e : projectMapRaw.entrySet()) {
+                    projectMap.put(String.valueOf(e.getKey()), e.getValue());
+                }
+                projectMap.put("id", local.getId());
+                projectMap.put("algorithm_project_id", algoId);
+                copied.put("project", projectMap);
+            }
+            copied.put("local_id", local.getId());
+            result.add(copied);
+            // 顺带用算法侧状态回写本地（轻量）
+            applyProjectNode(local, projectNode);
+            JsonNode latestScan = item.get("latest_scan");
+            if (latestScan != null && !latestScan.isNull()) {
+                LocalDateTime completed = parseTime(JsonUtils.getText(latestScan, "completed_at"));
+                if (completed != null) {
+                    local.setLastScanAt(completed);
+                }
+            }
+            projectMapper.updateById(local);
+        }
+        return result;
+    }
+
+    @Override
     public JsonNode preflight(AimonitorPreflightReqVO reqVO) {
-        // 预检阶段先拦重复，避免算法抓站成功后再在 create 报 409
-        assertProjectKeyAvailable(reqVO.getBrandName(), reqVO.getUrl(), reqVO.getCountry());
+        assertProjectKeyAvailable(reqVO.getBrandName(), reqVO.getWebsite(), reqVO.getCountry());
 
         Map<String, Object> body = new LinkedHashMap<>();
-        body.put("url", reqVO.getUrl());
+        body.put("website", reqVO.getWebsite());
         putIfNotBlank(body, "brand_name", reqVO.getBrandName());
         putIfNotBlank(body, "country", reqVO.getCountry());
+        body.put("language", AlgorithmHttpClient.resolveXLanguage());
         return algorithmClient.preflight(body);
     }
 
     @Override
-    public JsonNode getWorkspace(Long id, Integer days, Integer scanLimit) {
+    public JsonNode getOverview(Long id) {
         AimonitorProjectDO project = validateExists(id);
-        JsonNode workspace = algorithmClient.getWorkspace(project.getAlgorithmProjectId(), days, scanLimit);
-        syncFromWorkspace(project, workspace);
-        return workspace;
+        JsonNode overview = algorithmClient.getOverview(project.getAlgorithmProjectId());
+        syncFromOverview(project, overview);
+        return overview;
     }
 
     @Override
@@ -167,13 +248,19 @@ public class AimonitorProjectServiceImpl implements AimonitorProjectService {
     }
 
     @Override
-    public JsonNode createScan(Long id) {
-        return algorithmClient.createScan(validateExists(id).getAlgorithmProjectId());
+    public JsonNode createScan(Long id, Map<String, Object> body) {
+        return algorithmClient.createScan(validateExists(id).getAlgorithmProjectId(),
+                body != null ? body : Map.of());
     }
 
     @Override
-    public JsonNode listEvidence(Long id, Map<String, String> query) {
-        return algorithmClient.listEvidence(validateExists(id).getAlgorithmProjectId(), query);
+    public JsonNode getScan(Long id, String scanId) {
+        return algorithmClient.getScan(validateExists(id).getAlgorithmProjectId(), scanId);
+    }
+
+    @Override
+    public JsonNode getReport(Long id, String scanId) {
+        return algorithmClient.getReport(validateExists(id).getAlgorithmProjectId(), scanId);
     }
 
     @Override
@@ -187,88 +274,24 @@ public class AimonitorProjectServiceImpl implements AimonitorProjectService {
     }
 
     @Override
-    public JsonNode getPromptPanel(Long id) {
-        return algorithmClient.getPromptPanel(validateExists(id).getAlgorithmProjectId());
+    public JsonNode listPanels(Long id) {
+        return algorithmClient.listPanels(validateExists(id).getAlgorithmProjectId());
     }
 
     @Override
-    public JsonNode createCustomPromptPanel(Long id, Map<String, Object> body) {
-        return algorithmClient.createCustomPromptPanel(validateExists(id).getAlgorithmProjectId(), body);
+    public JsonNode generateQuestions(Long id, Map<String, Object> body) {
+        return algorithmClient.generateQuestions(validateExists(id).getAlgorithmProjectId(),
+                body != null ? body : Map.of());
     }
 
     @Override
-    public JsonNode activatePromptPanel(Long id, Map<String, Object> body) {
-        return algorithmClient.activatePromptPanel(validateExists(id).getAlgorithmProjectId(), body);
+    public JsonNode saveActivePanel(Long id, Map<String, Object> body) {
+        return algorithmClient.saveActivePanel(validateExists(id).getAlgorithmProjectId(), body);
     }
 
     @Override
-    public JsonNode deletePromptPanelVersion(Long id, String versionId, Boolean force) {
-        return algorithmClient.deletePromptPanelVersion(validateExists(id).getAlgorithmProjectId(), versionId, force);
-    }
-
-    @Override
-    public JsonNode getTrends(Long id, Integer days, String platform) {
-        return algorithmClient.getTrends(validateExists(id).getAlgorithmProjectId(), days, platform);
-    }
-
-    @Override
-    public JsonNode getChanges(Long id, Integer days, Integer limit, Boolean includeInfo) {
-        return algorithmClient.getChanges(validateExists(id).getAlgorithmProjectId(), days, limit, includeInfo);
-    }
-
-    @Override
-    public JsonNode listContentOpportunities(Long id) {
-        return algorithmClient.listContentOpportunities(validateExists(id).getAlgorithmProjectId());
-    }
-
-    @Override
-    public JsonNode listContentBriefs(Long id) {
-        return algorithmClient.listContentBriefs(validateExists(id).getAlgorithmProjectId());
-    }
-
-    @Override
-    public JsonNode createContentBrief(Long id, Map<String, Object> body) {
-        return algorithmClient.createContentBrief(validateExists(id).getAlgorithmProjectId(), body);
-    }
-
-    @Override
-    public JsonNode getContentBrief(Long id, String briefId) {
-        return algorithmClient.getContentBrief(validateExists(id).getAlgorithmProjectId(), briefId);
-    }
-
-    @Override
-    public JsonNode generateContentBrief(Long id, String briefId, Map<String, Object> body) {
-        return algorithmClient.generateContentBrief(validateExists(id).getAlgorithmProjectId(), briefId, body);
-    }
-
-    @Override
-    public JsonNode listContentDrafts(Long id, String briefId) {
-        return algorithmClient.listContentDrafts(validateExists(id).getAlgorithmProjectId(), briefId);
-    }
-
-    @Override
-    public JsonNode patchContentDraft(Long id, String draftId, Map<String, Object> body) {
-        return algorithmClient.patchContentDraft(validateExists(id).getAlgorithmProjectId(), draftId, body);
-    }
-
-    @Override
-    public JsonNode publishContentDraft(Long id, String draftId, Map<String, Object> body) {
-        return algorithmClient.publishContentDraft(validateExists(id).getAlgorithmProjectId(), draftId, body);
-    }
-
-    @Override
-    public JsonNode listContentAssets(Long id) {
-        return algorithmClient.listContentAssets(validateExists(id).getAlgorithmProjectId());
-    }
-
-    @Override
-    public JsonNode createContentAsset(Long id, Map<String, Object> body) {
-        return algorithmClient.createContentAsset(validateExists(id).getAlgorithmProjectId(), body);
-    }
-
-    @Override
-    public JsonNode deleteContentAsset(Long id, String assetId) {
-        return algorithmClient.deleteContentAsset(validateExists(id).getAlgorithmProjectId(), assetId);
+    public JsonNode refreshFacts(Long id) {
+        return algorithmClient.refreshFacts(validateExists(id).getAlgorithmProjectId());
     }
 
     private AimonitorProjectDO validateExists(Long id) {
@@ -276,7 +299,6 @@ public class AimonitorProjectServiceImpl implements AimonitorProjectService {
         if (project == null) {
             throw exception(PROJECT_NOT_EXISTS);
         }
-        // 仅创建人可访问；不暴露他人项目是否存在
         Long userId = getLoginUserId();
         if (userId == null || !Objects.equals(String.valueOf(userId), project.getCreator())) {
             throw exception(PROJECT_NOT_EXISTS);
@@ -284,10 +306,6 @@ public class AimonitorProjectServiceImpl implements AimonitorProjectService {
         return project;
     }
 
-    /**
-     * 对齐算法 project_key：品牌 + 监测目标（官网）+ 国家。
-     * 国家缺省按算法默认 US；官网做协议/www/尾斜杠归一后再比。
-     */
     private void assertProjectKeyAvailable(String brandName, String website, String country) {
         if (StrUtil.isBlank(brandName) || StrUtil.isBlank(website)) {
             return;
@@ -313,7 +331,6 @@ public class AimonitorProjectServiceImpl implements AimonitorProjectService {
         return StrUtil.blankToDefault(StrUtil.trim(country), "US");
     }
 
-    /** host + path，去协议、www、尾斜杠，小写 */
     private static String normalizeWebsiteKey(String website) {
         if (StrUtil.isBlank(website)) {
             return "";
@@ -350,12 +367,23 @@ public class AimonitorProjectServiceImpl implements AimonitorProjectService {
         }
     }
 
-    private void syncFromWorkspace(AimonitorProjectDO local, JsonNode workspace) {
-        JsonNode projectNode = workspace.get("project");
+    private void syncFromOverview(AimonitorProjectDO local, JsonNode overview) {
+        JsonNode projectNode = overview.get("project");
         if (projectNode == null || projectNode.isNull()) {
             return;
         }
         applyProjectNode(local, projectNode);
+        JsonNode latestScan = overview.get("latest_scan");
+        if (latestScan != null && !latestScan.isNull()) {
+            LocalDateTime completed = parseTime(JsonUtils.getText(latestScan, "completed_at"));
+            if (completed != null) {
+                local.setLastScanAt(completed);
+            }
+            JsonNode recent = overview.get("recent_scans");
+            if (recent != null && recent.isArray()) {
+                local.setScanCount(recent.size());
+            }
+        }
         projectMapper.updateById(local);
     }
 
@@ -395,13 +423,6 @@ public class AimonitorProjectServiceImpl implements AimonitorProjectService {
         if (platforms != null) {
             local.setPlatforms(platforms);
         }
-        if (projectNode.get("scan_count") != null && !projectNode.get("scan_count").isNull()) {
-            local.setScanCount(intOrZero(projectNode.get("scan_count")));
-        }
-        LocalDateTime lastScanAt = parseTime(JsonUtils.getText(projectNode, "last_scan_at"));
-        if (lastScanAt != null) {
-            local.setLastScanAt(lastScanAt);
-        }
     }
 
     private static void putIfNotBlank(Map<String, Object> body, String key, String value) {
@@ -429,13 +450,6 @@ public class AimonitorProjectServiceImpl implements AimonitorProjectService {
             return String.join(",", fallback);
         }
         return null;
-    }
-
-    private static int intOrZero(JsonNode node) {
-        if (node == null || node.isNull()) {
-            return 0;
-        }
-        return node.asInt();
     }
 
     private static LocalDateTime parseTime(String raw) {

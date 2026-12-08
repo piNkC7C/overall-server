@@ -32,4 +32,11 @@ public interface AimonitorProjectMapper extends BaseMapperX<AimonitorProjectDO> 
                 .orderByDesc(AimonitorProjectDO::getId));
     }
 
+    /** 当前创建人全部项目（组合 summary 关联） */
+    default java.util.List<AimonitorProjectDO> selectListByCreator(Long userId) {
+        return selectList(new LambdaQueryWrapperX<AimonitorProjectDO>()
+                .eq(AimonitorProjectDO::getCreator, String.valueOf(userId))
+                .orderByDesc(AimonitorProjectDO::getId));
+    }
+
 }

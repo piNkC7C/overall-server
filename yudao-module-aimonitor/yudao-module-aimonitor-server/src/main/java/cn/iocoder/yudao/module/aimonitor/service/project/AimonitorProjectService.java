@@ -8,6 +8,7 @@ import cn.iocoder.yudao.module.aimonitor.controller.admin.project.vo.AimonitorPr
 import cn.iocoder.yudao.module.aimonitor.dal.dataobject.project.AimonitorProjectDO;
 import tools.jackson.databind.JsonNode;
 
+import java.util.List;
 import java.util.Map;
 
 public interface AimonitorProjectService {
@@ -22,52 +23,31 @@ public interface AimonitorProjectService {
 
     PageResult<AimonitorProjectDO> getProjectPage(AimonitorProjectPageReqVO pageReqVO);
 
+    /** 本地 creator ∩ 算法 summary，项目 id 换成本地 id */
+    List<Object> getProjectSummary(Integer limit);
+
     JsonNode preflight(AimonitorPreflightReqVO reqVO);
 
-    JsonNode getWorkspace(Long id, Integer days, Integer scanLimit);
+    JsonNode getOverview(Long id);
 
     JsonNode listScans(Long id, Integer limit);
 
-    JsonNode createScan(Long id);
+    JsonNode createScan(Long id, Map<String, Object> body);
 
-    JsonNode listEvidence(Long id, Map<String, String> query);
+    JsonNode getScan(Long id, String scanId);
+
+    JsonNode getReport(Long id, String scanId);
 
     JsonNode getSchedule(Long id);
 
     JsonNode putSchedule(Long id, Map<String, Object> body);
 
-    JsonNode getPromptPanel(Long id);
+    JsonNode listPanels(Long id);
 
-    JsonNode createCustomPromptPanel(Long id, Map<String, Object> body);
+    JsonNode generateQuestions(Long id, Map<String, Object> body);
 
-    JsonNode activatePromptPanel(Long id, Map<String, Object> body);
+    JsonNode saveActivePanel(Long id, Map<String, Object> body);
 
-    JsonNode deletePromptPanelVersion(Long id, String versionId, Boolean force);
-
-    JsonNode getTrends(Long id, Integer days, String platform);
-
-    JsonNode getChanges(Long id, Integer days, Integer limit, Boolean includeInfo);
-
-    JsonNode listContentOpportunities(Long id);
-
-    JsonNode listContentBriefs(Long id);
-
-    JsonNode createContentBrief(Long id, Map<String, Object> body);
-
-    JsonNode getContentBrief(Long id, String briefId);
-
-    JsonNode generateContentBrief(Long id, String briefId, Map<String, Object> body);
-
-    JsonNode listContentDrafts(Long id, String briefId);
-
-    JsonNode patchContentDraft(Long id, String draftId, Map<String, Object> body);
-
-    JsonNode publishContentDraft(Long id, String draftId, Map<String, Object> body);
-
-    JsonNode listContentAssets(Long id);
-
-    JsonNode createContentAsset(Long id, Map<String, Object> body);
-
-    JsonNode deleteContentAsset(Long id, String assetId);
+    JsonNode refreshFacts(Long id);
 
 }
