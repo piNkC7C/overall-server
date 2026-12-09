@@ -16,6 +16,7 @@ public interface GeoTitleMapper extends BaseMapperX<GeoTitleDO> {
                 .eqIfPresent(GeoTitleDO::getLibraryId, reqVO.getLibraryId())
                 .likeIfPresent(GeoTitleDO::getTitle, reqVO.getTitle())
                 .eqIfPresent(GeoTitleDO::getIsAiGenerated, reqVO.getIsAiGenerated())
+                .eqIfPresent(GeoTitleDO::getTemplateType, reqVO.getTemplateType())
                 .orderByDesc(GeoTitleDO::getId));
     }
 

@@ -15,7 +15,7 @@ public class GeoTitleLibraryRespVO {
     private String name;
     @Schema(description = "描述")
     private String description;
-    @Schema(description = "来源：manual / url_import / pasted_import")
+    @Schema(description = "来源：manual / url_import / pasted_import / question_template")
     private String source;
     @Schema(description = "绑定的 AI 监测项目编号")
     private Long aimonitorProjectId;
@@ -25,6 +25,8 @@ public class GeoTitleLibraryRespVO {
     private Integer titleCount;
     @Schema(description = "AI 生成标题数")
     private Integer aiTitleCount;
+    @Schema(description = "问题标题数")
+    private Integer questionTitleCount;
     @Schema(description = "关联关键词库编号")
     private Long keywordLibraryId;
     @Schema(description = "关联关键词库名称")

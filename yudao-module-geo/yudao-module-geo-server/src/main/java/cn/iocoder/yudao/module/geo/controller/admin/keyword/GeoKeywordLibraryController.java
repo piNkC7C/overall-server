@@ -7,7 +7,17 @@ import cn.iocoder.yudao.module.geo.controller.admin.keyword.vo.GeoKeywordLibrary
 import cn.iocoder.yudao.module.geo.controller.admin.keyword.vo.GeoKeywordLibrarySaveReqVO;
 import cn.iocoder.yudao.module.geo.controller.admin.keyword.vo.GeoKeywordLibrarySummaryRespVO;
 import cn.iocoder.yudao.module.geo.controller.admin.keyword.vo.GeoProjectOptionRespVO;
+import cn.iocoder.yudao.module.geo.controller.admin.keyword.vo.GeoProjectQuestionConfirmReqVO;
+import cn.iocoder.yudao.module.geo.controller.admin.keyword.vo.GeoProjectQuestionConfirmRespVO;
+import cn.iocoder.yudao.module.geo.controller.admin.keyword.vo.GeoProjectQuestionPreviewReqVO;
+import cn.iocoder.yudao.module.geo.controller.admin.keyword.vo.GeoProjectQuestionPreviewRespVO;
+import cn.iocoder.yudao.module.geo.controller.admin.keyword.vo.GeoQuestionPhraseGroupSaveReqVO;
+import cn.iocoder.yudao.module.geo.controller.admin.keyword.vo.GeoQuestionPhraseRespVO;
+import cn.iocoder.yudao.module.geo.controller.admin.keyword.vo.GeoQuestionPhraseSaveReqVO;
+import cn.iocoder.yudao.module.geo.controller.admin.keyword.vo.GeoQuestionTemplateRespVO;
+import cn.iocoder.yudao.module.geo.controller.admin.keyword.vo.GeoQuestionTemplateSaveReqVO;
 import cn.iocoder.yudao.module.geo.service.keyword.GeoKeywordLibraryService;
+import cn.iocoder.yudao.module.geo.service.keyword.GeoProjectQuestionService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -29,6 +39,8 @@ public class GeoKeywordLibraryController {
 
     @Resource
     private GeoKeywordLibraryService service;
+    @Resource
+    private GeoProjectQuestionService projectQuestionService;
 
     @PostMapping("/create")
     @Operation(summary = "创建GEO 关键词库")
@@ -85,6 +97,101 @@ public class GeoKeywordLibraryController {
     public CommonResult<List<GeoProjectOptionRespVO>> getProjectOptions(
             @RequestParam(value = "keyword", required = false) String keyword) {
         return success(service.getProjectOptions(keyword));
+    }
+
+    @GetMapping("/question-templates")
+    @Operation(summary = "获得项目问题模板列表（内置 + 自定义）")
+    @PreAuthorize("@ss.hasPermission('geo:material:query')")
+    public CommonResult<List<GeoQuestionTemplateRespVO>> getQuestionTemplates() {
+        return success(projectQuestionService.getTemplates());
+    }
+
+    @PostMapping("/question-templates/create")
+    @Operation(summary = "创建租户自定义项目问题模板")
+    @PreAuthorize("@ss.hasPermission('geo:keyword:update')")
+    public CommonResult<Long> createQuestionTemplate(@Valid @RequestBody GeoQuestionTemplateSaveReqVO reqVO) {
+        return success(projectQuestionService.createTemplate(reqVO));
+    }
+
+    @PutMapping("/question-templates/update")
+    @Operation(summary = "修改租户自定义项目问题模板")
+    @PreAuthorize("@ss.hasPermission('geo:keyword:update')")
+    public CommonResult<Boolean> updateQuestionTemplate(@Valid @RequestBody GeoQuestionTemplateSaveReqVO reqVO) {
+        projectQuestionService.updateTemplate(reqVO);
+        return success(true);
+    }
+
+    @DeleteMapping("/question-templates/delete")
+    @Operation(summary = "删除租户自定义项目问题模板")
+    @Parameter(name = "id", description = "模板编号", required = true)
+    @PreAuthorize("@ss.hasPermission('geo:keyword:update')")
+    public CommonResult<Boolean> deleteQuestionTemplate(@RequestParam("id") Long id) {
+        projectQuestionService.deleteTemplate(id);
+        return success(true);
+    }
+
+    @GetMapping("/question-phrases")
+    @Operation(summary = "获得租户项目问题组合词组列表")
+    @PreAuthorize("@ss.hasPermission('geo:material:query')")
+    public CommonResult<List<GeoQuestionPhraseRespVO>> getQuestionPhrases() {
+        return success(projectQuestionService.getPhrases());
+    }
+
+    @PostMapping("/question-phrases/create")
+    @Operation(summary = "创建租户项目问题组合词组")
+    @PreAuthorize("@ss.hasPermission('geo:keyword:update')")
+    public CommonResult<Long> createQuestionPhrase(@Valid @RequestBody GeoQuestionPhraseSaveReqVO reqVO) {
+        return success(projectQuestionService.createPhrase(reqVO));
+    }
+
+    @PutMapping("/question-phrases/update")
+    @Operation(summary = "修改租户项目问题组合词组")
+    @PreAuthorize("@ss.hasPermission('geo:keyword:update')")
+    public CommonResult<Boolean> updateQuestionPhrase(@Valid @RequestBody GeoQuestionPhraseSaveReqVO reqVO) {
+        projectQuestionService.updatePhrase(reqVO);
+        return success(true);
+    }
+
+    @DeleteMapping("/question-phrases/delete")
+    @Operation(summary = "删除租户项目问题组合词组")
+    @Parameter(name = "id", description = "词组编号", required = true)
+    @PreAuthorize("@ss.hasPermission('geo:keyword:update')")
+    public CommonResult<Boolean> deleteQuestionPhrase(@RequestParam("id") Long id) {
+        projectQuestionService.deletePhrase(id);
+        return success(true);
+    }
+
+    @PostMapping("/question-phrases/save-group")
+    @Operation(summary = "按变量名整组保存变量值（分号分隔）")
+    @PreAuthorize("@ss.hasPermission('geo:keyword:update')")
+    public CommonResult<Boolean> saveQuestionPhraseGroup(@Valid @RequestBody GeoQuestionPhraseGroupSaveReqVO reqVO) {
+        projectQuestionService.savePhraseGroup(reqVO);
+        return success(true);
+    }
+
+    @DeleteMapping("/question-phrases/delete-group")
+    @Operation(summary = "按变量名整组删除变量值")
+    @Parameter(name = "type", description = "变量名", required = true)
+    @PreAuthorize("@ss.hasPermission('geo:keyword:update')")
+    public CommonResult<Boolean> deleteQuestionPhraseGroup(@RequestParam("type") String type) {
+        projectQuestionService.deletePhraseGroup(type);
+        return success(true);
+    }
+
+    @PostMapping("/preview-questions")
+    @Operation(summary = "预览生成的项目问题（不写库）")
+    @PreAuthorize("@ss.hasPermission('geo:material:query')")
+    public CommonResult<GeoProjectQuestionPreviewRespVO> previewQuestions(
+            @Valid @RequestBody GeoProjectQuestionPreviewReqVO reqVO) {
+        return success(projectQuestionService.preview(reqVO));
+    }
+
+    @PostMapping("/confirm-questions")
+    @Operation(summary = "确认写入项目问题并新建标题库")
+    @PreAuthorize("@ss.hasPermission('geo:title:create')")
+    public CommonResult<GeoProjectQuestionConfirmRespVO> confirmQuestions(
+            @Valid @RequestBody GeoProjectQuestionConfirmReqVO reqVO) {
+        return success(projectQuestionService.confirm(reqVO));
     }
 
 }

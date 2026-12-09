@@ -471,7 +471,7 @@ public class GeoUrlImportProcessingServiceImpl implements GeoUrlImportProcessing
         JSONObject importMeta = result.getJSONObject("import");
         if (importMeta != null && "imported".equals(importMeta.getStr("status"))) {
             return Map.of(
-                    "knowledge_base", analysis.getStr("library_name") + " 知识库",
+                    "knowledge_base", StrUtil.blankToDefault(analysis.getStr("library_name"), ""),
                     "keywords", 0,
                     "titles", 0);
         }
@@ -480,9 +480,9 @@ public class GeoUrlImportProcessingServiceImpl implements GeoUrlImportProcessing
         String libraryName = StrUtil.blankToDefault(analysis.getStr("library_name"),
                 StrUtil.blankToDefault(job.getProjectName(), "Imported"));
 
-        String knowledgeName = libraryName + " 知识库";
-        String keywordName = libraryName + " 关键词库";
-        String titleName = libraryName + " 标题库";
+        String knowledgeName = libraryName;
+        String keywordName = libraryName;
+        String titleName = libraryName;
         int keywordCount = 0;
         int titleCount = 0;
         Long keywordLibraryId = null;

@@ -192,6 +192,9 @@ CREATE TABLE IF NOT EXISTS `geo_title` (
   `library_id` bigint NOT NULL,
   `title` varchar(512) NOT NULL DEFAULT '',
   `is_ai_generated` bit(1) NOT NULL DEFAULT b'0',
+  `template_type` varchar(32) NULL DEFAULT NULL COMMENT 'Template type: common_question',
+  `template_key` varchar(64) NULL DEFAULT NULL COMMENT 'Question template key',
+  `keyword` varchar(255) NULL DEFAULT NULL COMMENT 'Source keyword text',
   `creator` varchar(64) NOT NULL DEFAULT '',
   `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `updater` varchar(64) NOT NULL DEFAULT '',
@@ -201,6 +204,50 @@ CREATE TABLE IF NOT EXISTS `geo_title` (
   PRIMARY KEY (`id`),
   INDEX `idx_geo_title_lib` (`tenant_id`, `library_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='GEO title item';
+
+-- Idempotent upgrade: add template_type/template_key/keyword columns on geo_title if missing
+SET @has_title_tpl_type = (
+  SELECT COUNT(*) FROM information_schema.COLUMNS
+  WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'geo_title' AND COLUMN_NAME = 'template_type'
+);
+SET @sql_title_tpl_type = IF(@has_title_tpl_type = 0,
+  'ALTER TABLE `geo_title` ADD COLUMN `template_type` varchar(32) NULL DEFAULT NULL COMMENT ''Template type: common_question'' AFTER `is_ai_generated`, ADD COLUMN `template_key` varchar(64) NULL DEFAULT NULL COMMENT ''Question template key'' AFTER `template_type`, ADD COLUMN `keyword` varchar(255) NULL DEFAULT NULL COMMENT ''Source keyword text'' AFTER `template_key`',
+  'SELECT 1'
+);
+PREPARE stmt FROM @sql_title_tpl_type;
+EXECUTE stmt;
+DEALLOCATE PREPARE stmt;
+
+CREATE TABLE IF NOT EXISTS `geo_question_template` (
+  `id` bigint NOT NULL AUTO_INCREMENT,
+  `name` varchar(100) NOT NULL DEFAULT '',
+  `category` varchar(32) NOT NULL DEFAULT 'custom',
+  `pattern` varchar(500) NOT NULL DEFAULT '',
+  `sort_order` int NOT NULL DEFAULT 0,
+  `creator` varchar(64) NOT NULL DEFAULT '',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updater` varchar(64) NOT NULL DEFAULT '',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  `deleted` bit(1) NOT NULL DEFAULT b'0',
+  `tenant_id` bigint NOT NULL DEFAULT 0,
+  PRIMARY KEY (`id`),
+  INDEX `idx_geo_q_tpl_tenant` (`tenant_id`, `sort_order`, `id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='GEO custom question template';
+
+CREATE TABLE IF NOT EXISTS `geo_question_phrase` (
+  `id` bigint NOT NULL AUTO_INCREMENT,
+  `type` varchar(32) NOT NULL DEFAULT '',
+  `value` varchar(100) NOT NULL DEFAULT '',
+  `sort_order` int NOT NULL DEFAULT 0,
+  `creator` varchar(64) NOT NULL DEFAULT '',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updater` varchar(64) NOT NULL DEFAULT '',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  `deleted` bit(1) NOT NULL DEFAULT b'0',
+  `tenant_id` bigint NOT NULL DEFAULT 0,
+  PRIMARY KEY (`id`),
+  INDEX `idx_geo_q_phrase_tenant` (`tenant_id`, `type`, `sort_order`, `id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='GEO question generation phrase';
 
 -- ========== Knowledge ==========
 CREATE TABLE IF NOT EXISTS `geo_knowledge_base` (

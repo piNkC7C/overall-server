@@ -17,6 +17,12 @@ public class GeoTitleRespVO {
     private String title;
     @Schema(description = "是否 AI 生成")
     private Boolean isAiGenerated;
+    @Schema(description = "模板类型（如 common_question）")
+    private String templateType;
+    @Schema(description = "模板键")
+    private String templateKey;
+    @Schema(description = "来源关键词")
+    private String keyword;
     @Schema(description = "创建时间")
     private LocalDateTime createTime;
 

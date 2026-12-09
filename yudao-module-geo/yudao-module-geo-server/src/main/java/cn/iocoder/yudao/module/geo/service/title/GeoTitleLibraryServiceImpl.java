@@ -102,6 +102,10 @@ public class GeoTitleLibraryServiceImpl implements GeoTitleLibraryService {
                 .eq(GeoTitleDO::getLibraryId, id)
                 .eq(GeoTitleDO::getIsAiGenerated, true));
         vo.setAiTitleCount(aiCount == null ? 0 : aiCount.intValue());
+        Long questionCount = titleMapper.selectCount(new LambdaQueryWrapperX<GeoTitleDO>()
+                .eq(GeoTitleDO::getLibraryId, id)
+                .eq(GeoTitleDO::getTemplateType, GeoTitleDO.TEMPLATE_TYPE_COMMON_QUESTION));
+        vo.setQuestionTitleCount(questionCount == null ? 0 : questionCount.intValue());
         if (obj.getAimonitorProjectId() != null) {
             Map<Long, AimonitorProjectSimpleDTO> map = aimonitorProjectApi.getProjectMap(
                     Collections.singleton(obj.getAimonitorProjectId()));

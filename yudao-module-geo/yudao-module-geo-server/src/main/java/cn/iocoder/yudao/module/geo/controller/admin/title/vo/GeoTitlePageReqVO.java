@@ -18,5 +18,7 @@ public class GeoTitlePageReqVO extends PageParam {
     private String title;
     @Schema(description = "是否 AI 生成")
     private Boolean isAiGenerated;
+    @Schema(description = "模板类型（如 common_question）")
+    private String templateType;
 
 }

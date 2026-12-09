@@ -16,6 +16,9 @@ import lombok.EqualsAndHashCode;
 @EqualsAndHashCode(callSuper = true)
 public class GeoTitleDO extends TenantBaseDO {
 
+    /** 模板类型：问题标题（由关键词 + 问题模板生成） */
+    public static final String TEMPLATE_TYPE_COMMON_QUESTION = "common_question";
+
     @TableId
     private Long id;
     /** 库编号 */
@@ -24,5 +27,11 @@ public class GeoTitleDO extends TenantBaseDO {
     private String title;
     /** 是否 AI 生成 */
     private Boolean isAiGenerated;
+    /** 模板类型（如 common_question） */
+    private String templateType;
+    /** 模板键 */
+    private String templateKey;
+    /** 来源关键词 */
+    private String keyword;
 
 }
