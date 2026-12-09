@@ -32,4 +32,7 @@ public class GeoUrlImportJobSaveReqVO {
     @Schema(description = "输出类型 knowledge/keywords/titles")
     private List<String> outputs;
 
+    @Schema(description = "目标输出语言（如 en-US / zh-CN），留空跟随当前界面语言")
+    private String language;
+
 }

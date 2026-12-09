@@ -350,6 +350,10 @@ yudao:
       monitor:
         base-url: ${MONITOR_ALGORITHM_URL:http://36.141.100.123:1119}
         connect-timeout: 30s
+      geo-content:
+        base-url: ${GEO_CONTENT_ALGORITHM_URL:http://192.168.110.79:1337}
+        connect-timeout: 15s
+        request-timeout: 300s
   assistant: # AI 助手。系统会话走本服务；算法仅转发 messages / decision
     algorithm:
       # 兼容回退：未配 endpoints.assistant 时仍可用

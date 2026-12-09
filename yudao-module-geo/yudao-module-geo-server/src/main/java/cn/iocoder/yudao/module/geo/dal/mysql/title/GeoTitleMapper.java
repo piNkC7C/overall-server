@@ -15,6 +15,7 @@ public interface GeoTitleMapper extends BaseMapperX<GeoTitleDO> {
         return selectPage(reqVO, new LambdaQueryWrapperX<GeoTitleDO>()
                 .eqIfPresent(GeoTitleDO::getLibraryId, reqVO.getLibraryId())
                 .likeIfPresent(GeoTitleDO::getTitle, reqVO.getTitle())
+                .eqIfPresent(GeoTitleDO::getIsAiGenerated, reqVO.getIsAiGenerated())
                 .orderByDesc(GeoTitleDO::getId));
     }
 

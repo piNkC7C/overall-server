@@ -79,7 +79,7 @@ public class GeoUrlImportController {
     @PostMapping("/commit")
     @Operation(summary = "确认入库")
     @Parameter(name = "id", description = "编号", required = true)
-    @Parameter(name = "aimonitorProjectId", description = "绑定的 AI 监测项目编号（创建关键词库时生效，可选）")
+    @Parameter(name = "aimonitorProjectId", description = "绑定的 AI 监测项目编号（创建关键词库/标题库时生效，可选）")
     @PreAuthorize("@ss.hasPermission('geo:url-import:update')")
     public CommonResult<Map<String, Object>> commit(
             @RequestParam("id") Long id,

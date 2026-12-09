@@ -11,6 +11,7 @@ public class AlgorithmEndpointRegistry {
 
     public static final String ASSISTANT = "assistant";
     public static final String MONITOR = "monitor";
+    public static final String GEO_CONTENT = "geo-content";
 
     private final AlgorithmEndpointProperties properties;
 

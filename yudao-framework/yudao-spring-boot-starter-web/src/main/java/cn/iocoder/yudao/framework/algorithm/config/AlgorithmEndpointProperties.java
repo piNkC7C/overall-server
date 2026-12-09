@@ -34,6 +34,9 @@ public class AlgorithmEndpointProperties {
          */
         private Duration requestTimeout;
 
+        /** 可选 Bearer Token（如 fz-content 配置了 API_AUTH_TOKEN 时使用） */
+        private String apiToken = "";
+
     }
 
 }

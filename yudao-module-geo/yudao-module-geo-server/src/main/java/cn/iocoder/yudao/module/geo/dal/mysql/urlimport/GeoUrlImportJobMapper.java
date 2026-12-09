@@ -30,6 +30,17 @@ public interface GeoUrlImportJobMapper extends BaseMapperX<GeoUrlImportJobDO> {
                 .last("LIMIT " + limit));
     }
 
+    default List<GeoUrlImportJobDO> selectActiveJobs(int limit) {
+        // 查询进行中（queued/running）且非演示冻结的任务，供定时同步算法进度与结果
+        return selectList(new LambdaQueryWrapperX<GeoUrlImportJobDO>()
+                .in(GeoUrlImportJobDO::getStatus, List.of("queued", "running"))
+                .and(w -> w.isNull(GeoUrlImportJobDO::getOptionsJson)
+                        .or()
+                        .notLike(GeoUrlImportJobDO::getOptionsJson, "%\"demo_frozen\":true%"))
+                .orderByAsc(GeoUrlImportJobDO::getId)
+                .last("LIMIT " + limit));
+    }
+
     default Long selectCountByStatus(String status) {
         return selectCount(new LambdaQueryWrapperX<GeoUrlImportJobDO>()
                 .eq(GeoUrlImportJobDO::getStatus, status));

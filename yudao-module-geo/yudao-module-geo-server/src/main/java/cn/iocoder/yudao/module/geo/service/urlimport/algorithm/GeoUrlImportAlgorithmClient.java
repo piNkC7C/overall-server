@@ -1,34 +1,63 @@
 package cn.iocoder.yudao.module.geo.service.urlimport.algorithm;
 
-import cn.hutool.json.JSONObject;
+import tools.jackson.databind.JsonNode;
 
 import java.util.List;
 
 /**
- * GEO AI 采集算法对接口。
- * <p>
- * 算法侧 HTTP 契约待定；现行由 {@link MockGeoUrlImportAlgorithmClient} 返回可预览的假数据。
- * 真实对接时替换实现（或按配置切换），勿在编排层散落 HTTP。
+ * GEO AI 采集算法对接口（对接 fz-content `/api/v1/url-import`）。
  */
 public interface GeoUrlImportAlgorithmClient {
 
     /**
-     * 根据来源文本生成知识 / 关键词 / 标题等解析结果。
-     *
-     * @param request 采集上下文
-     * @return analysis JSON（含 summary、library_name、keywords、titles、knowledge_markdown 等）
+     * 校验算法端点是否已配置，未配置时抛出业务异常。
      */
-    JSONObject analyze(AnalyzeRequest request);
+    void assertConfigured();
 
-    /** 采集分析请求 */
-    record AnalyzeRequest(
-            Long jobId,
+    /**
+     * 创建 AI 采集任务（POST /api/v1/url-import）。
+     */
+    JsonNode createJob(CreateJobRequest request, AlgorithmContext context);
+
+    /**
+     * 查询采集任务进度与步骤日志（GET /api/v1/url-import/{job_id}/status）。
+     */
+    JsonNode getJobStatus(Long algorithmJobId, AlgorithmContext context);
+
+    /**
+     * 查询采集任务详情与完整分析结果（GET /api/v1/url-import/{job_id}）。
+     */
+    JsonNode getJob(Long algorithmJobId, AlgorithmContext context);
+
+    /**
+     * 失败任务断点重试（POST /api/v1/url-import/{job_id}/retry）。
+     */
+    JsonNode retryJob(Long algorithmJobId, AlgorithmContext context);
+
+    /**
+     * 立即执行采集任务（POST /api/v1/url-import/{job_id}/run）。
+     */
+    JsonNode runJob(Long algorithmJobId, AlgorithmContext context);
+
+    /** 算法请求上下文（映射为 X-Tenant-Id / X-Admin-Id / X-Admin-Name / X-Content-Language） */
+    record AlgorithmContext(
+            Long tenantId,
+            Long adminId,
+            String adminName,
+            String contentLanguage
+    ) {}
+
+    /** 创建采集任务请求体 */
+    record CreateJobRequest(
             String sourceMode,
             String url,
-            String sourceDomain,
+            String pastedContent,
             String projectName,
             String sourceLabel,
-            String sourceText,
-            List<String> outputs
+            String notes,
+            List<String> outputs,
+            String language,
+            boolean runAsync
     ) {}
+
 }

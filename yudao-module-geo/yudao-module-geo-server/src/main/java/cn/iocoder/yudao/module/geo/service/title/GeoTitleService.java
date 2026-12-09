@@ -14,6 +14,8 @@ public interface GeoTitleService {
 
     void delete(Long id);
 
+    void deleteList(java.util.List<Long> ids);
+
     GeoTitleDO get(Long id);
 
     PageResult<GeoTitleDO> getPage(GeoTitlePageReqVO pageReqVO);

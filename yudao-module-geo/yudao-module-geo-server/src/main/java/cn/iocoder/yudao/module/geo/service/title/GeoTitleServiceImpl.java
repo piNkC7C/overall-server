@@ -55,6 +55,24 @@ public class GeoTitleServiceImpl implements GeoTitleService {
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void deleteList(java.util.List<Long> ids) {
+        if (ids == null || ids.isEmpty()) {
+            return;
+        }
+        java.util.List<GeoTitleDO> rows = mapper.selectByIds(ids);
+        if (rows.isEmpty()) {
+            return;
+        }
+        mapper.deleteByIds(ids);
+        rows.stream()
+                .map(GeoTitleDO::getLibraryId)
+                .filter(java.util.Objects::nonNull)
+                .distinct()
+                .forEach(this::refreshLibraryCount);
+    }
+
+    @Override
     public GeoTitleDO get(Long id) {
         return validateExists(id);
     }

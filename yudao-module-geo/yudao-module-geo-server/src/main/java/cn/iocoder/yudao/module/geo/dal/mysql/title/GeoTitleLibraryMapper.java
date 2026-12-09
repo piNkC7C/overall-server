@@ -7,6 +7,8 @@ import cn.iocoder.yudao.module.geo.controller.admin.title.vo.GeoTitleLibraryPage
 import cn.iocoder.yudao.module.geo.dal.dataobject.title.GeoTitleLibraryDO;
 import org.apache.ibatis.annotations.Mapper;
 
+import java.util.List;
+
 @Mapper
 public interface GeoTitleLibraryMapper extends BaseMapperX<GeoTitleLibraryDO> {
 
@@ -14,7 +16,14 @@ public interface GeoTitleLibraryMapper extends BaseMapperX<GeoTitleLibraryDO> {
     default PageResult<GeoTitleLibraryDO> selectPage(GeoTitleLibraryPageReqVO reqVO) {
         return selectPage(reqVO, new LambdaQueryWrapperX<GeoTitleLibraryDO>()
                 .likeIfPresent(GeoTitleLibraryDO::getName, reqVO.getName())
+                .eqIfPresent(GeoTitleLibraryDO::getAimonitorProjectId, reqVO.getAimonitorProjectId())
                 .orderByDesc(GeoTitleLibraryDO::getId));
+    }
+
+    default List<GeoTitleLibraryDO> selectListByFilter(Long aimonitorProjectId, String name) {
+        return selectList(new LambdaQueryWrapperX<GeoTitleLibraryDO>()
+                .likeIfPresent(GeoTitleLibraryDO::getName, name)
+                .eqIfPresent(GeoTitleLibraryDO::getAimonitorProjectId, aimonitorProjectId));
     }
 
 }

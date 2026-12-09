@@ -17,6 +17,9 @@ public interface ErrorCodeConstants {
     ErrorCode URL_IMPORT_INVALID_URL = new ErrorCode(1_072_002_001, "The URL is invalid or not allowed.");
     ErrorCode URL_IMPORT_NOT_READY = new ErrorCode(1_072_002_002, "The import job is not ready to commit.");
     ErrorCode URL_IMPORT_COMMIT_FAILED = new ErrorCode(1_072_002_003, "Failed to commit import results.");
+    ErrorCode URL_IMPORT_ALGORITHM_NOT_CONFIGURED = new ErrorCode(1_072_002_004, "AI collection algorithm service is not configured.");
+    ErrorCode URL_IMPORT_ALGORITHM_CALL_FAILED = new ErrorCode(1_072_002_005, "Failed to call AI collection algorithm service.");
+    ErrorCode URL_IMPORT_PASTED_CONTENT_REQUIRED = new ErrorCode(1_072_002_006, "Pasted content is required.");
 
     ErrorCode KEYWORD_LIBRARY_NOT_EXISTS = new ErrorCode(1_072_003_000, "Keyword library was not found.");
     ErrorCode KEYWORD_NOT_EXISTS = new ErrorCode(1_072_003_001, "Keyword was not found.");

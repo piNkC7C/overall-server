@@ -16,5 +16,7 @@ public class GeoTitlePageReqVO extends PageParam {
     private Long libraryId;
     @Schema(description = "标题")
     private String title;
+    @Schema(description = "是否 AI 生成")
+    private Boolean isAiGenerated;
 
 }

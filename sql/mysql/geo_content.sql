@@ -147,6 +147,8 @@ CREATE TABLE IF NOT EXISTS `geo_title_library` (
   `id` bigint NOT NULL AUTO_INCREMENT,
   `name` varchar(128) NOT NULL DEFAULT '',
   `description` varchar(512) NOT NULL DEFAULT '',
+  `source` varchar(32) NOT NULL DEFAULT 'manual' COMMENT 'Source: manual/url_import/pasted_import',
+  `aimonitor_project_id` bigint NULL DEFAULT NULL COMMENT 'Bound AI monitoring project ID',
   `title_count` int NOT NULL DEFAULT 0,
   `keyword_library_id` bigint NULL DEFAULT NULL,
   `is_ai_generated` bit(1) NOT NULL DEFAULT b'0',
@@ -157,8 +159,33 @@ CREATE TABLE IF NOT EXISTS `geo_title_library` (
   `deleted` bit(1) NOT NULL DEFAULT b'0',
   `tenant_id` bigint NOT NULL DEFAULT 0,
   PRIMARY KEY (`id`),
-  INDEX `idx_geo_title_lib_tenant` (`tenant_id`, `id`)
+  INDEX `idx_geo_title_lib_tenant` (`tenant_id`, `id`),
+  INDEX `idx_geo_title_lib_project` (`tenant_id`, `aimonitor_project_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='GEO title library (tenant shared)';
+
+-- Idempotent upgrade: add source column on geo_title_library if missing
+SET @title_source_col_exists := (
+  SELECT COUNT(*) FROM information_schema.COLUMNS
+  WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'geo_title_library' AND COLUMN_NAME = 'source'
+);
+SET @sql := IF(@title_source_col_exists = 0,
+  'ALTER TABLE `geo_title_library` ADD COLUMN `source` varchar(32) NOT NULL DEFAULT ''manual'' COMMENT ''Source: manual/url_import/pasted_import'' AFTER `description`',
+  'SELECT 1');
+PREPARE stmt FROM @sql;
+EXECUTE stmt;
+DEALLOCATE PREPARE stmt;
+
+-- Idempotent upgrade: add aimonitor_project_id column & index on geo_title_library if missing
+SET @title_proj_col_exists := (
+  SELECT COUNT(*) FROM information_schema.COLUMNS
+  WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'geo_title_library' AND COLUMN_NAME = 'aimonitor_project_id'
+);
+SET @sql := IF(@title_proj_col_exists = 0,
+  'ALTER TABLE `geo_title_library` ADD COLUMN `aimonitor_project_id` bigint NULL DEFAULT NULL COMMENT ''Bound AI monitoring project ID'' AFTER `description`, ADD INDEX `idx_geo_title_lib_project` (`tenant_id`, `aimonitor_project_id`)',
+  'SELECT 1');
+PREPARE stmt FROM @sql;
+EXECUTE stmt;
+DEALLOCATE PREPARE stmt;
 
 CREATE TABLE IF NOT EXISTS `geo_title` (
   `id` bigint NOT NULL AUTO_INCREMENT,

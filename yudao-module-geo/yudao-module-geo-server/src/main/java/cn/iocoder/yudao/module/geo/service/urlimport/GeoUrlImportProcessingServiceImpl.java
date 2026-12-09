@@ -4,6 +4,12 @@ import cn.hutool.core.util.StrUtil;
 import cn.hutool.json.JSONArray;
 import cn.hutool.json.JSONObject;
 import cn.hutool.json.JSONUtil;
+import cn.iocoder.yudao.framework.algorithm.core.AlgorithmHttpClient;
+import cn.iocoder.yudao.framework.common.util.json.JsonUtils;
+import cn.iocoder.yudao.framework.security.core.util.SecurityFrameworkUtils;
+import cn.iocoder.yudao.framework.tenant.core.context.TenantContextHolder;
+import cn.iocoder.yudao.framework.tenant.core.util.TenantUtils;
+import cn.iocoder.yudao.module.geo.controller.admin.urlimport.vo.GeoUrlImportJobSaveReqVO;
 import cn.iocoder.yudao.module.geo.dal.dataobject.keyword.GeoKeywordDO;
 import cn.iocoder.yudao.module.geo.dal.dataobject.keyword.GeoKeywordLibraryDO;
 import cn.iocoder.yudao.module.geo.dal.dataobject.knowledge.GeoKnowledgeBaseDO;
@@ -19,31 +25,40 @@ import cn.iocoder.yudao.module.geo.dal.mysql.title.GeoTitleMapper;
 import cn.iocoder.yudao.module.geo.dal.mysql.urlimport.GeoUrlImportJobLogMapper;
 import cn.iocoder.yudao.module.geo.dal.mysql.urlimport.GeoUrlImportJobMapper;
 import cn.iocoder.yudao.module.geo.service.urlimport.algorithm.GeoUrlImportAlgorithmClient;
-import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.JsonNode;
 
 import java.net.InetAddress;
 import java.net.URI;
 import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 import static cn.iocoder.yudao.framework.common.exception.util.ServiceExceptionUtil.exception;
 import static cn.iocoder.yudao.module.geo.enums.ErrorCodeConstants.*;
 
 /**
- * URL 智能采集编排。解析步骤走 {@link GeoUrlImportAlgorithmClient}（现行 Mock）。
+ * URL 智能采集编排。对接外部算法服务 {@link GeoUrlImportAlgorithmClient}（fz-content `/api/v1/url-import`）。
  */
 @Service
 @Slf4j
 public class GeoUrlImportProcessingServiceImpl implements GeoUrlImportProcessingService {
 
-    /** 模拟步骤间隔（每步 5 分钟，便于演示进度与详情态） */
-    private static final long MOCK_STEP_SLEEP_MS = 5L * 60L * 1000L;
+    private static final ZoneId SYSTEM_ZONE = ZoneId.of("Asia/Shanghai");
+    private static final String OPT_ALGO_JOB_ID = "algorithm_job_id";
+    private static final String OPT_ALGO_LAST_LOG_ID = "algorithm_last_log_id";
+    private static final String OPT_CONTENT_LANGUAGE = "content_language";
+
+    private final ConcurrentHashMap<Long, Object> syncLocks = new ConcurrentHashMap<>();
 
     @Resource private GeoUrlImportJobMapper jobMapper;
     @Resource private GeoUrlImportJobLogMapper jobLogMapper;
@@ -94,145 +109,340 @@ public class GeoUrlImportProcessingServiceImpl implements GeoUrlImportProcessing
             if (ex.getClass().getName().contains("ServiceException")) {
                 throw (RuntimeException) ex;
             }
-            // DNS 失败仍允许 host 字符串；后续算法/抓取可失败
+            // DNS 失败仍允许 host 字符串；算法侧还会做 SSRF 与抓取校验
         }
+    }
+
+    @Override
+    public Long createAndSubmit(GeoUrlImportJobSaveReqVO createReqVO) {
+        String sourceMode = StrUtil.blankToDefault(createReqVO.getSourceMode(), "url");
+        Map<String, String> normalized = Map.of("url", "", "host", "");
+        if (!"pasted".equalsIgnoreCase(sourceMode)) {
+            if (StrUtil.isBlank(createReqVO.getUrl())) {
+                throw exception(URL_IMPORT_INVALID_URL);
+            }
+            normalized = normalizeInputUrl(createReqVO.getUrl());
+        } else {
+            if (StrUtil.isBlank(createReqVO.getPastedContent())) {
+                throw exception(URL_IMPORT_PASTED_CONTENT_REQUIRED);
+            }
+            if (StrUtil.isNotBlank(createReqVO.getUrl())) {
+                try {
+                    normalized = normalizeInputUrl(createReqVO.getUrl());
+                } catch (Exception ignored) {
+                    normalized = Map.of("url", StrUtil.nullToEmpty(createReqVO.getUrl()), "host", "");
+                }
+            }
+        }
+
+        List<String> outputs = createReqVO.getOutputs() == null || createReqVO.getOutputs().isEmpty()
+                ? List.of("knowledge", "keywords", "titles")
+                : createReqVO.getOutputs();
+        String contentLanguage = resolveContentLanguage(createReqVO.getLanguage());
+        GeoUrlImportAlgorithmClient.AlgorithmContext ctx = buildCurrentContext(contentLanguage);
+
+        // 先向算法服务创建异步任务，失败时不落脏记录
+        JsonNode algoResp = algorithmClient.createJob(new GeoUrlImportAlgorithmClient.CreateJobRequest(
+                sourceMode,
+                StrUtil.blankToDefault(normalized.get("url"), createReqVO.getUrl()),
+                createReqVO.getPastedContent(),
+                createReqVO.getProjectName(),
+                createReqVO.getSourceLabel(),
+                createReqVO.getNotes(),
+                outputs,
+                contentLanguage,
+                true
+        ), ctx);
+
+        Long algoJobId = getLong(algoResp, "id");
+        GeoUrlImportJobDO job = new GeoUrlImportJobDO();
+        job.setSourceMode(sourceMode);
+        job.setUrl(StrUtil.nullToEmpty(createReqVO.getUrl()));
+        job.setNormalizedUrl(StrUtil.blankToDefault(getText(algoResp, "normalized_url"), normalized.getOrDefault("url", "")));
+        job.setSourceDomain(StrUtil.blankToDefault(getText(algoResp, "source_domain"), normalized.getOrDefault("host", "")));
+        job.setPastedContent(createReqVO.getPastedContent());
+        job.setProjectName(StrUtil.maxLength(StrUtil.blankToDefault(
+                createReqVO.getProjectName(), getText(algoResp, "page_title")), 128));
+        job.setSourceLabel(StrUtil.nullToEmpty(createReqVO.getSourceLabel()));
+        job.setNotes(StrUtil.nullToEmpty(createReqVO.getNotes()));
+        job.setOutputsJson(JSONUtil.toJsonStr(outputs));
+        job.setStatus(StrUtil.blankToDefault(getText(algoResp, "status"), "queued"));
+        job.setCurrentStep(StrUtil.blankToDefault(getText(algoResp, "current_step"), "queued"));
+        job.setProgressPercent(getInt(algoResp, "progress_percent", 0));
+
+        Map<String, Object> options = new HashMap<>();
+        options.put("project_name", job.getProjectName());
+        options.put("source_mode", sourceMode);
+        options.put("source_label", job.getSourceLabel());
+        options.put("notes", job.getNotes());
+        options.put("outputs", outputs);
+        options.put(OPT_CONTENT_LANGUAGE, contentLanguage);
+        if (algoJobId != null) {
+            options.put(OPT_ALGO_JOB_ID, algoJobId);
+            options.put(OPT_ALGO_LAST_LOG_ID, 0L);
+        }
+        job.setOptionsJson(JSONUtil.toJsonStr(options));
+        job.setResultJson("");
+        job.setErrorMessage(StrUtil.nullToEmpty(getText(algoResp, "error_message")));
+        job.setStartedAt(parseAlgoDateTime(getText(algoResp, "started_at")));
+        job.setFinishedAt(parseAlgoDateTime(getText(algoResp, "finished_at")));
+        jobMapper.insert(job);
+
+        appendLog(job.getId(), "queued", "info", "geoUrlImport.log.jobCreated", LocalDateTime.now());
+        return job.getId();
+    }
+
+    @Override
+    public GeoUrlImportJobDO syncFromAlgorithm(GeoUrlImportJobDO job) {
+        if (job == null || isDemoFrozen(job)) {
+            return job;
+        }
+        Object lock = syncLocks.computeIfAbsent(job.getId(), k -> new Object());
+        synchronized (lock) {
+            GeoUrlImportJobDO latest = jobMapper.selectById(job.getId());
+            if (latest == null || isDemoFrozen(latest)) {
+                return latest;
+            }
+            JSONObject options = parseOptions(latest);
+            Long algoJobId = options.getLong(OPT_ALGO_JOB_ID);
+            if (algoJobId == null) {
+                return latest;
+            }
+            GeoUrlImportAlgorithmClient.AlgorithmContext ctx = buildContextForJob(latest, options);
+            try {
+                JsonNode statusNode = algorithmClient.getJobStatus(algoJobId, ctx);
+                if (statusNode == null || statusNode.isNull()) {
+                    return latest;
+                }
+                String newStatus = StrUtil.blankToDefault(getText(statusNode, "status"), latest.getStatus());
+                String newStep = StrUtil.blankToDefault(getText(statusNode, "current_step"), latest.getCurrentStep());
+                int newProgress = getInt(statusNode, "progress_percent",
+                        latest.getProgressPercent() == null ? 0 : latest.getProgressPercent());
+                String newError = StrUtil.nullToEmpty(getText(statusNode, "error_message"));
+                LocalDateTime newFinishedAt = parseAlgoDateTime(getText(statusNode, "finished_at"));
+                boolean resultReady = getBool(statusNode, "result_ready") || "completed".equals(newStatus);
+
+                // 增量同步算法日志
+                long lastLogId = options.getLong(OPT_ALGO_LAST_LOG_ID, 0L);
+                long maxLogId = syncLogs(latest.getId(), statusNode.get("logs"), lastLogId);
+                boolean optionsChanged = false;
+                if (maxLogId > lastLogId) {
+                    options.set(OPT_ALGO_LAST_LOG_ID, maxLogId);
+                    optionsChanged = true;
+                }
+
+                latest.setStatus(newStatus);
+                // 已在本地确认入库的保持 imported 步骤
+                if (!isLocalImported(latest)) {
+                    latest.setCurrentStep(newStep);
+                }
+                latest.setProgressPercent(newProgress);
+                latest.setErrorMessage(StrUtil.maxLength(newError, 1000));
+                if (newFinishedAt != null) {
+                    latest.setFinishedAt(newFinishedAt);
+                }
+                if (optionsChanged) {
+                    latest.setOptionsJson(options.toString());
+                }
+
+                // 完成且本地尚无完整结果时，拉取完整 job 详情与 result_json
+                if (resultReady && StrUtil.isBlank(latest.getResultJson())) {
+                    JsonNode jobNode = algorithmClient.getJob(algoJobId, ctx);
+                    applyFullJobDetail(latest, jobNode);
+                }
+
+                jobMapper.updateById(latest);
+            } catch (Exception ex) {
+                log.warn("[syncFromAlgorithm] localJobId={} algoJobId={} sync failed: {}",
+                        latest.getId(), algoJobId, ex.getMessage());
+            }
+            return latest;
+        }
+    }
+
+    @Override
+    public void triggerRetryOrRun(GeoUrlImportJobDO job) {
+        if (job == null || isDemoFrozen(job)) {
+            return;
+        }
+        JSONObject options = parseOptions(job);
+        Long algoJobId = options.getLong(OPT_ALGO_JOB_ID);
+        String originalStatus = job.getStatus();
+
+        // 若是历史未关联算法任务的本地记录，重新提交到算法服务
+        if (algoJobId == null) {
+            List<String> outputs = parseOutputs(job);
+            String lang = options.getStr(OPT_CONTENT_LANGUAGE, resolveContentLanguage(null));
+            GeoUrlImportAlgorithmClient.AlgorithmContext ctx = buildContextForJob(job, options);
+            JsonNode algoResp = algorithmClient.createJob(new GeoUrlImportAlgorithmClient.CreateJobRequest(
+                    job.getSourceMode(),
+                    StrUtil.blankToDefault(job.getNormalizedUrl(), job.getUrl()),
+                    job.getPastedContent(),
+                    job.getProjectName(),
+                    job.getSourceLabel(),
+                    job.getNotes(),
+                    outputs,
+                    lang,
+                    true
+            ), ctx);
+            Long newAlgoJobId = getLong(algoResp, "id");
+            if (newAlgoJobId != null) {
+                options.set(OPT_ALGO_JOB_ID, newAlgoJobId);
+                options.set(OPT_ALGO_LAST_LOG_ID, 0L);
+                job.setOptionsJson(options.toString());
+            }
+            job.setStatus(StrUtil.blankToDefault(getText(algoResp, "status"), "queued"));
+            job.setCurrentStep(StrUtil.blankToDefault(getText(algoResp, "current_step"), "queued"));
+            job.setProgressPercent(getInt(algoResp, "progress_percent", 0));
+            job.setResultJson("");
+            job.setErrorMessage("");
+            job.setFinishedAt(null);
+            jobMapper.updateById(job);
+            appendLog(job.getId(), "queued", "info", "geoUrlImport.log.retryQueued", LocalDateTime.now());
+            return;
+        }
+
+        // 先更新本地状态为 running，立即响应前端；后台线程调用算法断点重试（避免长耗时阻塞 HTTP）
+        job.setStatus("running");
+        job.setErrorMessage("");
+        job.setFinishedAt(null);
+        jobMapper.updateById(job);
+        appendLog(job.getId(), "queued", "info", "geoUrlImport.log.retryQueued", LocalDateTime.now());
+
+        Long localJobId = job.getId();
+        Long tenantId = job.getTenantId() != null ? job.getTenantId() : TenantContextHolder.getTenantId();
+        GeoUrlImportAlgorithmClient.AlgorithmContext ctx = buildContextForJob(job, options);
+        boolean useRetryEndpoint = "failed".equalsIgnoreCase(originalStatus);
+
+        Thread worker = new Thread(() -> TenantUtils.execute(tenantId, () -> {
+            try {
+                if (useRetryEndpoint) {
+                    algorithmClient.retryJob(algoJobId, ctx);
+                } else {
+                    algorithmClient.runJob(algoJobId, ctx);
+                }
+                syncFromAlgorithm(jobMapper.selectById(localJobId));
+            } catch (Exception ex) {
+                log.warn("[triggerRetryOrRun] localJobId={} algoJobId={} failed: {}",
+                        localJobId, algoJobId, ex.getMessage());
+                GeoUrlImportJobDO latest = jobMapper.selectById(localJobId);
+                if (latest != null) {
+                    // 先尝试从算法端同步真实失败原因，若同步不到则直接落 failed
+                    syncFromAlgorithm(latest);
+                    latest = jobMapper.selectById(localJobId);
+                    if (latest != null && !"completed".equals(latest.getStatus()) && !"failed".equals(latest.getStatus())) {
+                        latest.setStatus("failed");
+                        latest.setErrorMessage(StrUtil.maxLength(ex.getMessage(), 1000));
+                        latest.setFinishedAt(LocalDateTime.now());
+                        jobMapper.updateById(latest);
+                        appendLog(localJobId, latest.getCurrentStep(), "error", "geoUrlImport.log.failed", LocalDateTime.now());
+                    }
+                }
+            }
+        }), "geo-url-import-retry-" + localJobId);
+        worker.setDaemon(true);
+        worker.start();
     }
 
     @Override
     public int processQueuedJobs(int limit) {
-        List<GeoUrlImportJobDO> jobs = jobMapper.selectQueued(limit);
+        List<GeoUrlImportJobDO> jobs = jobMapper.selectActiveJobs(limit);
+        int synced = 0;
         for (GeoUrlImportJobDO job : jobs) {
             try {
-                process(job);
+                JSONObject options = parseOptions(job);
+                if (options.getLong(OPT_ALGO_JOB_ID) != null) {
+                    syncFromAlgorithm(job);
+                    synced++;
+                }
             } catch (Exception ex) {
-                log.warn("[processQueuedJobs] job={} failed: {}", job.getId(), ex.getMessage());
+                log.warn("[processQueuedJobs] job={} sync failed: {}", job.getId(), ex.getMessage());
             }
         }
-        return jobs.size();
+        return synced;
     }
 
-    @Override
-    public void process(GeoUrlImportJobDO job) {
-        if (job == null || isDemoFrozen(job)) {
+    private void applyFullJobDetail(GeoUrlImportJobDO job, JsonNode jobNode) {
+        if (jobNode == null || jobNode.isNull()) {
             return;
         }
-        // 乐观抢占 queued，避免 create 异步线程与 Scheduler / run 双跑
-        LocalDateTime startedAt = job.getStartedAt() != null ? job.getStartedAt() : LocalDateTime.now();
-        int claimed = jobMapper.update(null, new LambdaUpdateWrapper<GeoUrlImportJobDO>()
-                .eq(GeoUrlImportJobDO::getId, job.getId())
-                .eq(GeoUrlImportJobDO::getStatus, "queued")
-                .set(GeoUrlImportJobDO::getStatus, "running")
-                .set(GeoUrlImportJobDO::getProgressPercent, 1)
-                .set(GeoUrlImportJobDO::getStartedAt, startedAt)
-                .set(GeoUrlImportJobDO::getFinishedAt, null)
-                .set(GeoUrlImportJobDO::getErrorMessage, ""));
-        if (claimed == 0) {
-            return;
-        }
-        job.setStatus("running");
-        job.setProgressPercent(1);
-        job.setStartedAt(startedAt);
-        job.setFinishedAt(null);
-        job.setErrorMessage("");
-
-        List<String> outputs = parseOutputs(job);
-        try {
-            String sourceText;
-            String sourceHtml;
-            if ("pasted".equalsIgnoreCase(job.getSourceMode())) {
-                sourceText = StrUtil.nullToEmpty(job.getPastedContent());
-                sourceHtml = sourceText;
-                sleepBriefly();
-                advance(job, "fetch", 15, "geoUrlImport.log.readPasted");
-            } else {
-                sleepBriefly();
-                advance(job, "fetch", 10, "geoUrlImport.log.fetchStart");
-                sourceText = "Mock fetched content for " + StrUtil.blankToDefault(job.getNormalizedUrl(), job.getUrl());
-                sourceHtml = "<p>" + sourceText + "</p>";
-                sleepBriefly();
-                advance(job, "fetch", 20, "geoUrlImport.log.fetchDone");
+        JsonNode resultNode = jobNode.get("result_json");
+        if (resultNode != null && resultNode.isObject() && !resultNode.isEmpty()) {
+            JSONObject result = JSONUtil.parseObj(JsonUtils.toJsonString(resultNode));
+            JSONObject imp = result.getJSONObject("import");
+            if (isLocalImported(job)) {
+                imp = imp == null ? new JSONObject() : imp;
+                imp.set("status", "imported");
+                result.set("import", imp);
+            } else if (imp == null) {
+                result.set("import", new JSONObject().set("status", "preview"));
             }
-
-            sleepBriefly();
-            advance(job, "page_json", 30, "geoUrlImport.log.buildPageJson");
-            String pageTitle = StrUtil.blankToDefault(job.getProjectName(),
-                    StrUtil.blankToDefault(job.getSourceDomain(), "Mock page"));
-            JSONObject pageJson = buildPageJson(job, pageTitle, sourceText);
-            JSONObject page = new JSONObject();
-            page.set("title", pageTitle);
-            page.set("summary", StrUtil.maxLength(sourceText, 500));
-            page.set("source_html", StrUtil.maxLength(sourceHtml, 20000));
-            page.set("raw_json", pageJson);
-
-            sleepBriefly();
-            advance(job, "knowledge", 45, "geoUrlImport.log.generateKnowledge");
-            if (outputs.contains("keywords")) {
-                sleepBriefly();
-                advance(job, "keywords", 65, "geoUrlImport.log.extractKeywords");
-            }
-            if (outputs.contains("titles")) {
-                sleepBriefly();
-                advance(job, "titles", 80, "geoUrlImport.log.generateTitles");
-            }
-
-            // 算法缺口：现行 Mock；接线后只换 GeoUrlImportAlgorithmClient 实现
-            JSONObject analysis = algorithmClient.analyze(new GeoUrlImportAlgorithmClient.AnalyzeRequest(
-                    job.getId(),
-                    job.getSourceMode(),
-                    job.getNormalizedUrl(),
-                    job.getSourceDomain(),
-                    job.getProjectName(),
-                    job.getSourceLabel(),
-                    sourceText,
-                    outputs));
-            analysis.set("page_json", pageJson);
-
-            sleepBriefly();
-            advance(job, "preview", 95, "geoUrlImport.log.preparePreview");
-
-            JSONObject result = new JSONObject();
-            result.set("page", page);
-            result.set("analysis", analysis);
-            result.set("source", new JSONObject()
-                    .set("normalized_url", job.getNormalizedUrl())
-                    .set("domain", job.getSourceDomain()));
-            result.set("import", new JSONObject().set("status", "preview"));
-
             job.setResultJson(result.toString());
-            job.setStatus("completed");
-            job.setCurrentStep("preview");
-            job.setProgressPercent(100);
-            job.setFinishedAt(LocalDateTime.now());
-            job.setErrorMessage("");
-            jobMapper.updateById(job);
-            appendLog(job.getId(), "preview", "info", "geoUrlImport.log.previewReady");
-        } catch (Exception ex) {
-            log.warn("[process] job={} error", job.getId(), ex);
-            job.setStatus("failed");
-            job.setErrorMessage(StrUtil.maxLength(ex.getMessage(), 1000));
-            job.setFinishedAt(LocalDateTime.now());
-            job.setProgressPercent(Math.max(1, job.getProgressPercent() == null ? 1 : job.getProgressPercent()));
-            jobMapper.updateById(job);
-            appendLog(job.getId(), job.getCurrentStep(), "error", "geoUrlImport.log.failed");
+
+            // 回填项目名（创建时未填时，优先用算法提炼的 library_name 或 page_title）
+            if (StrUtil.isBlank(job.getProjectName())) {
+                JSONObject analysis = result.getJSONObject("analysis");
+                String candidate = analysis != null ? analysis.getStr("library_name") : null;
+                if (StrUtil.isBlank(candidate)) {
+                    candidate = getText(jobNode, "page_title");
+                }
+                if (StrUtil.isNotBlank(candidate)) {
+                    job.setProjectName(StrUtil.maxLength(candidate.trim(), 128));
+                }
+            }
+        }
+        String normalizedUrl = getText(jobNode, "normalized_url");
+        if (StrUtil.isNotBlank(normalizedUrl)) {
+            job.setNormalizedUrl(normalizedUrl);
+        }
+        String domain = getText(jobNode, "source_domain");
+        if (StrUtil.isNotBlank(domain)) {
+            job.setSourceDomain(domain);
+        }
+        LocalDateTime startedAt = parseAlgoDateTime(getText(jobNode, "started_at"));
+        if (startedAt != null) {
+            job.setStartedAt(startedAt);
+        }
+        LocalDateTime finishedAt = parseAlgoDateTime(getText(jobNode, "finished_at"));
+        if (finishedAt != null) {
+            job.setFinishedAt(finishedAt);
         }
     }
 
-    private static JSONObject buildPageJson(GeoUrlImportJobDO job, String title, String sourceText) {
-        JSONObject pageJson = new JSONObject();
-        pageJson.set("url", StrUtil.blankToDefault(job.getNormalizedUrl(), job.getUrl()));
-        pageJson.set("domain", StrUtil.nullToEmpty(job.getSourceDomain()));
-        pageJson.set("title", title);
-        pageJson.set("source_mode", job.getSourceMode());
-        pageJson.set("chars", StrUtil.length(sourceText));
-        pageJson.set("mock", true);
-        JSONArray headings = new JSONArray();
-        headings.add("Overview");
-        headings.add("Key facts");
-        headings.add("GEO notes");
-        pageJson.set("headings", headings);
-        pageJson.set("language", "en");
-        pageJson.set("extracted_at", LocalDateTime.now().toString());
-        return pageJson;
+    private long syncLogs(Long localJobId, JsonNode logsNode, long lastLogId) {
+        long maxId = lastLogId;
+        if (logsNode == null || !logsNode.isArray()) {
+            return maxId;
+        }
+        for (JsonNode item : logsNode) {
+            Long algoLogId = getLong(item, "id");
+            if (algoLogId == null || algoLogId <= lastLogId) {
+                continue;
+            }
+            String step = StrUtil.blankToDefault(getText(item, "step"), "running");
+            String level = StrUtil.blankToDefault(getText(item, "level"), "info");
+            String message = StrUtil.blankToDefault(getText(item, "message"), "");
+            LocalDateTime createdAt = parseAlgoDateTime(getText(item, "created_at"));
+            if (StrUtil.isNotBlank(message)) {
+                appendLog(localJobId, step, level, message, createdAt != null ? createdAt : LocalDateTime.now());
+            }
+            if (algoLogId > maxId) {
+                maxId = algoLogId;
+            }
+        }
+        return maxId;
+    }
+
+    private boolean isLocalImported(GeoUrlImportJobDO job) {
+        if (job == null || StrUtil.isBlank(job.getResultJson())) {
+            return false;
+        }
+        try {
+            JSONObject imp = JSONUtil.parseObj(job.getResultJson()).getJSONObject("import");
+            return imp != null && "imported".equals(imp.getStr("status"));
+        } catch (Exception ex) {
+            return false;
+        }
     }
 
     /** 演示冻结任务不推进（options_json.demo_frozen=true） */
@@ -324,9 +534,12 @@ public class GeoUrlImportProcessingServiceImpl implements GeoUrlImportProcessing
             }
 
             if (outputs.contains("titles")) {
+                boolean isPasted = "pasted".equals(job.getSourceMode());
                 GeoTitleLibraryDO lib = new GeoTitleLibraryDO();
                 lib.setName(titleName);
+                lib.setSource(isPasted ? "pasted_import" : "url_import");
                 lib.setDescription("");
+                lib.setAimonitorProjectId(aimonitorProjectId);
                 lib.setTitleCount(0);
                 lib.setKeywordLibraryId(keywordLibraryId);
                 lib.setIsAiGenerated(true);
@@ -359,13 +572,49 @@ public class GeoUrlImportProcessingServiceImpl implements GeoUrlImportProcessing
         job.setResultJson(result.toString());
         job.setCurrentStep("imported");
         jobMapper.updateById(job);
-        appendLog(job.getId(), "imported", "info", "geoUrlImport.log.commitDone");
+        appendLog(job.getId(), "imported", "info", "geoUrlImport.log.commitDone", LocalDateTime.now());
 
         Map<String, Object> summary = new LinkedHashMap<>();
         summary.put("knowledge_base", knowledgeName);
         summary.put("keywords", keywordCount);
         summary.put("titles", titleCount);
         return summary;
+    }
+
+    private GeoUrlImportAlgorithmClient.AlgorithmContext buildCurrentContext(String contentLanguage) {
+        Long tenantId = TenantContextHolder.getTenantId();
+        Long userId = SecurityFrameworkUtils.getLoginUserId();
+        String adminName = userId != null ? "user-" + userId : "admin";
+        return new GeoUrlImportAlgorithmClient.AlgorithmContext(
+                tenantId != null && tenantId >= 1 ? tenantId : 1L,
+                userId != null && userId >= 1 ? userId : 1L,
+                adminName,
+                contentLanguage
+        );
+    }
+
+    private GeoUrlImportAlgorithmClient.AlgorithmContext buildContextForJob(GeoUrlImportJobDO job, JSONObject options) {
+        Long tenantId = job.getTenantId() != null && job.getTenantId() >= 1
+                ? job.getTenantId() : TenantContextHolder.getTenantId();
+        Long userId = SecurityFrameworkUtils.getLoginUserId();
+        if (userId == null && StrUtil.isNumeric(job.getCreator())) {
+            userId = Long.parseLong(job.getCreator());
+        }
+        String adminName = userId != null ? "user-" + userId : "admin";
+        String lang = options.getStr(OPT_CONTENT_LANGUAGE);
+        return new GeoUrlImportAlgorithmClient.AlgorithmContext(
+                tenantId != null && tenantId >= 1 ? tenantId : 1L,
+                userId != null && userId >= 1 ? userId : 1L,
+                adminName,
+                lang
+        );
+    }
+
+    private static String resolveContentLanguage(String explicitLanguage) {
+        if (StrUtil.isNotBlank(explicitLanguage)) {
+            return explicitLanguage.trim();
+        }
+        return AlgorithmHttpClient.isChineseLocale() ? "zh-CN" : "en-US";
     }
 
     private List<String> parseOutputs(GeoUrlImportJobDO job) {
@@ -393,27 +642,67 @@ public class GeoUrlImportProcessingServiceImpl implements GeoUrlImportProcessing
         }
     }
 
-    private void advance(GeoUrlImportJobDO job, String step, int progress, String message) {
-        job.setCurrentStep(step);
-        job.setProgressPercent(progress);
-        jobMapper.updateById(job);
-        appendLog(job.getId(), step, "info", message);
-    }
-
-    private void appendLog(Long jobId, String step, String level, String message) {
+    private void appendLog(Long jobId, String step, String level, String message, LocalDateTime createTime) {
         GeoUrlImportJobLogDO logRow = new GeoUrlImportJobLogDO();
         logRow.setJobId(jobId);
-        logRow.setStep(step);
-        logRow.setLevel(level);
+        logRow.setStep(StrUtil.maxLength(StrUtil.blankToDefault(step, "running"), 50));
+        logRow.setLevel(StrUtil.maxLength(StrUtil.blankToDefault(level, "info"), 20));
         logRow.setMessage(StrUtil.maxLength(message, 2000));
+        if (createTime != null) {
+            logRow.setCreateTime(createTime);
+        }
         jobLogMapper.insert(logRow);
     }
 
-    private static void sleepBriefly() {
+    private static String getText(JsonNode node, String field) {
+        return JsonUtils.getText(node, field);
+    }
+
+    private static Long getLong(JsonNode node, String field) {
+        if (node == null || !node.has(field) || node.get(field).isNull()) {
+            return null;
+        }
+        JsonNode val = node.get(field);
+        if (val.isIntegralNumber()) {
+            return val.asLong();
+        }
+        String text = JsonUtils.getText(node, field);
+        if (StrUtil.isBlank(text)) {
+            return null;
+        }
         try {
-            Thread.sleep(MOCK_STEP_SLEEP_MS);
-        } catch (InterruptedException ex) {
-            Thread.currentThread().interrupt();
+            return Long.parseLong(text);
+        } catch (NumberFormatException ex) {
+            return null;
+        }
+    }
+
+    private static int getInt(JsonNode node, String field, int defaultVal) {
+        if (node == null || !node.has(field) || node.get(field).isNull()) {
+            return defaultVal;
+        }
+        return node.get(field).asInt(defaultVal);
+    }
+
+    private static boolean getBool(JsonNode node, String field) {
+        return node != null && node.has(field) && !node.get(field).isNull() && node.get(field).asBoolean(false);
+    }
+
+    /**
+     * 解析算法返回的 ISO-8601 时间（无时区后缀时按 UTC 转 Asia/Shanghai）。
+     */
+    private static LocalDateTime parseAlgoDateTime(String text) {
+        if (StrUtil.isBlank(text)) {
+            return null;
+        }
+        String s = text.trim();
+        try {
+            if (s.endsWith("Z") || s.matches(".*[+-]\\d{2}:?\\d{2}$")) {
+                return OffsetDateTime.parse(s).atZoneSameInstant(SYSTEM_ZONE).toLocalDateTime();
+            }
+            return LocalDateTime.parse(s).atZone(ZoneOffset.UTC).withZoneSameInstant(SYSTEM_ZONE).toLocalDateTime();
+        } catch (Exception ex) {
+            return null;
         }
     }
 

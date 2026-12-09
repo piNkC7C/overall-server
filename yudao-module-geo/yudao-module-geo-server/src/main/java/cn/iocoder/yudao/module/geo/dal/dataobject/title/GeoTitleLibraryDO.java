@@ -22,6 +22,10 @@ public class GeoTitleLibraryDO extends TenantBaseDO {
     private String name;
     /** 描述 */
     private String description;
+    /** 来源：manual / url_import / pasted_import */
+    private String source;
+    /** 绑定的 AI 监测项目编号 */
+    private Long aimonitorProjectId;
     /** 标题数 */
     private Integer titleCount;
     /** 关联关键词库 */

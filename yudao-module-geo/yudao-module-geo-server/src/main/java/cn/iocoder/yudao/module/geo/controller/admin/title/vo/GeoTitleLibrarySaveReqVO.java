@@ -17,6 +17,8 @@ public class GeoTitleLibrarySaveReqVO {
     private String name;
     @Schema(description = "描述")
     private String description;
+    @Schema(description = "绑定的 AI 监测项目编号")
+    private Long aimonitorProjectId;
     @Schema(description = "关联关键词库")
     private Long keywordLibraryId;
     @Schema(description = "是否 AI 生成")
