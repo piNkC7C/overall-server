@@ -23,7 +23,7 @@ public interface GeoUrlImportService {
 
     GeoUrlImportStatusRespVO status(Long id);
 
-    Map<String, Object> commit(Long id);
+    Map<String, Object> commit(Long id, Long aimonitorProjectId);
 
     void retry(Long id);
 

@@ -15,4 +15,7 @@ public class GeoKeywordLibraryPageReqVO extends PageParam {
     @Schema(description = "名称")
     private String name;
 
+    @Schema(description = "绑定的 AI 监测项目编号", example = "10")
+    private Long aimonitorProjectId;
+
 }

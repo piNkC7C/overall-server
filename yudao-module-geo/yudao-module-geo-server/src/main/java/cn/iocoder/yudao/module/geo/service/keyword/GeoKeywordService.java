@@ -6,6 +6,8 @@ import cn.iocoder.yudao.module.geo.controller.admin.keyword.vo.GeoKeywordPageReq
 import cn.iocoder.yudao.module.geo.controller.admin.keyword.vo.GeoKeywordSaveReqVO;
 import cn.iocoder.yudao.module.geo.dal.dataobject.keyword.GeoKeywordDO;
 
+import java.util.List;
+
 public interface GeoKeywordService {
 
     Long create(GeoKeywordSaveReqVO createReqVO);
@@ -13,6 +15,8 @@ public interface GeoKeywordService {
     void update(GeoKeywordSaveReqVO updateReqVO);
 
     void delete(Long id);
+
+    void deleteList(List<Long> ids);
 
     GeoKeywordDO get(Long id);
 

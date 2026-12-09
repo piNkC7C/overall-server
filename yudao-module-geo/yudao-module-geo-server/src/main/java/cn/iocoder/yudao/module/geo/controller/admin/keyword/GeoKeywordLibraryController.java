@@ -2,11 +2,11 @@ package cn.iocoder.yudao.module.geo.controller.admin.keyword;
 
 import cn.iocoder.yudao.framework.common.pojo.CommonResult;
 import cn.iocoder.yudao.framework.common.pojo.PageResult;
-import cn.iocoder.yudao.framework.common.util.object.BeanUtils;
 import cn.iocoder.yudao.module.geo.controller.admin.keyword.vo.GeoKeywordLibraryPageReqVO;
 import cn.iocoder.yudao.module.geo.controller.admin.keyword.vo.GeoKeywordLibraryRespVO;
 import cn.iocoder.yudao.module.geo.controller.admin.keyword.vo.GeoKeywordLibrarySaveReqVO;
-import cn.iocoder.yudao.module.geo.dal.dataobject.keyword.GeoKeywordLibraryDO;
+import cn.iocoder.yudao.module.geo.controller.admin.keyword.vo.GeoKeywordLibrarySummaryRespVO;
+import cn.iocoder.yudao.module.geo.controller.admin.keyword.vo.GeoProjectOptionRespVO;
 import cn.iocoder.yudao.module.geo.service.keyword.GeoKeywordLibraryService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -16,6 +16,8 @@ import jakarta.validation.Valid;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
 
 import static cn.iocoder.yudao.framework.common.pojo.CommonResult.success;
 
@@ -57,15 +59,32 @@ public class GeoKeywordLibraryController {
     @Parameter(name = "id", description = "编号", required = true)
     @PreAuthorize("@ss.hasPermission('geo:material:query')")
     public CommonResult<GeoKeywordLibraryRespVO> get(@RequestParam("id") Long id) {
-        return success(BeanUtils.toBean(service.get(id), GeoKeywordLibraryRespVO.class));
+        return success(service.getResp(id));
     }
 
     @GetMapping("/page")
     @Operation(summary = "获得GEO 关键词库分页")
     @PreAuthorize("@ss.hasPermission('geo:material:query')")
     public CommonResult<PageResult<GeoKeywordLibraryRespVO>> getPage(@Valid GeoKeywordLibraryPageReqVO pageReqVO) {
-        PageResult<GeoKeywordLibraryDO> pageResult = service.getPage(pageReqVO);
-        return success(BeanUtils.toBean(pageResult, GeoKeywordLibraryRespVO.class));
+        return success(service.getRespPage(pageReqVO));
+    }
+
+    @GetMapping("/summary")
+    @Operation(summary = "获得GEO 关键词库指标汇总")
+    @PreAuthorize("@ss.hasPermission('geo:material:query')")
+    public CommonResult<GeoKeywordLibrarySummaryRespVO> getSummary(
+            @RequestParam(value = "aimonitorProjectId", required = false) Long aimonitorProjectId,
+            @RequestParam(value = "name", required = false) String name) {
+        return success(service.getSummary(aimonitorProjectId, name));
+    }
+
+    @GetMapping("/project-options")
+    @Operation(summary = "远程搜索可绑定的 GEO 项目（AI 监测项目）")
+    @Parameter(name = "keyword", description = "搜索关键词（项目名/品牌名）")
+    @PreAuthorize("@ss.hasPermission('geo:material:query')")
+    public CommonResult<List<GeoProjectOptionRespVO>> getProjectOptions(
+            @RequestParam(value = "keyword", required = false) String keyword) {
+        return success(service.getProjectOptions(keyword));
     }
 
 }

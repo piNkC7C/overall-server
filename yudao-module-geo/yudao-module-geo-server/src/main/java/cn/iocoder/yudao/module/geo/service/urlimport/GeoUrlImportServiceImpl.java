@@ -163,8 +163,8 @@ public class GeoUrlImportServiceImpl implements GeoUrlImportService {
     }
 
     @Override
-    public Map<String, Object> commit(Long id) {
-        return processingService.commit(validateExists(id));
+    public Map<String, Object> commit(Long id, Long aimonitorProjectId) {
+        return processingService.commit(validateExists(id), aimonitorProjectId);
     }
 
     @Override

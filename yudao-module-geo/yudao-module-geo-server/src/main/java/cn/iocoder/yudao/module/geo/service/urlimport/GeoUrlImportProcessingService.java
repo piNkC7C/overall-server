@@ -15,6 +15,6 @@ public interface GeoUrlImportProcessingService {
 
     int processQueuedJobs(int limit);
 
-    Map<String, Object> commit(GeoUrlImportJobDO job);
+    Map<String, Object> commit(GeoUrlImportJobDO job, Long aimonitorProjectId);
 
 }

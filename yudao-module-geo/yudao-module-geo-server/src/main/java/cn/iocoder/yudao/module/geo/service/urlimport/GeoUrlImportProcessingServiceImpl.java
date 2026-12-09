@@ -249,7 +249,7 @@ public class GeoUrlImportProcessingServiceImpl implements GeoUrlImportProcessing
 
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public Map<String, Object> commit(GeoUrlImportJobDO job) {
+    public Map<String, Object> commit(GeoUrlImportJobDO job, Long aimonitorProjectId) {
         if (StrUtil.isBlank(job.getResultJson())) {
             throw exception(URL_IMPORT_NOT_READY);
         }
@@ -281,7 +281,7 @@ public class GeoUrlImportProcessingServiceImpl implements GeoUrlImportProcessing
             if (outputs.contains("knowledge") && StrUtil.isNotBlank(analysis.getStr("knowledge_markdown"))) {
                 GeoKnowledgeBaseDO kb = new GeoKnowledgeBaseDO();
                 kb.setName(knowledgeName);
-                kb.setDescription(StrUtil.nullToEmpty(analysis.getStr("summary")));
+                kb.setDescription("");
                 kb.setContent(analysis.getStr("knowledge_markdown"));
                 kb.setSourceName(libraryName);
                 kb.setSourceUrl(job.getNormalizedUrl());
@@ -296,9 +296,12 @@ public class GeoUrlImportProcessingServiceImpl implements GeoUrlImportProcessing
             }
 
             if (outputs.contains("keywords")) {
+                boolean isPasted = "pasted".equals(job.getSourceMode());
                 GeoKeywordLibraryDO lib = new GeoKeywordLibraryDO();
                 lib.setName(keywordName);
-                lib.setDescription("Imported from URL import #" + job.getId());
+                lib.setSource(isPasted ? "pasted_import" : "url_import");
+                lib.setDescription("");
+                lib.setAimonitorProjectId(aimonitorProjectId);
                 lib.setKeywordCount(0);
                 keywordLibraryMapper.insert(lib);
                 keywordLibraryId = lib.getId();
@@ -323,7 +326,7 @@ public class GeoUrlImportProcessingServiceImpl implements GeoUrlImportProcessing
             if (outputs.contains("titles")) {
                 GeoTitleLibraryDO lib = new GeoTitleLibraryDO();
                 lib.setName(titleName);
-                lib.setDescription("Imported from URL import #" + job.getId());
+                lib.setDescription("");
                 lib.setTitleCount(0);
                 lib.setKeywordLibraryId(keywordLibraryId);
                 lib.setIsAiGenerated(true);

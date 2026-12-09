@@ -17,5 +17,7 @@ public class GeoKeywordLibrarySaveReqVO {
     private String name;
     @Schema(description = "描述")
     private String description;
+    @Schema(description = "绑定的 AI 监测项目编号", example = "10")
+    private Long aimonitorProjectId;
 
 }

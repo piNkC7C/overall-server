@@ -1,5 +1,6 @@
 package cn.iocoder.yudao.module.geo.service.keyword;
 
+import cn.hutool.core.collection.CollUtil;
 import cn.hutool.core.util.StrUtil;
 import cn.iocoder.yudao.framework.common.pojo.PageResult;
 import cn.iocoder.yudao.framework.common.util.object.BeanUtils;
@@ -49,6 +50,24 @@ public class GeoKeywordServiceImpl implements GeoKeywordService {
         GeoKeywordDO obj = validateExists(id);
         mapper.deleteById(id);
         refreshLibraryCount(obj.getLibraryId());
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void deleteList(java.util.List<Long> ids) {
+        if (CollUtil.isEmpty(ids)) {
+            return;
+        }
+        java.util.List<GeoKeywordDO> existing = mapper.selectByIds(ids);
+        if (CollUtil.isEmpty(existing)) {
+            return;
+        }
+        mapper.deleteByIds(ids);
+        existing.stream()
+                .map(GeoKeywordDO::getLibraryId)
+                .filter(java.util.Objects::nonNull)
+                .distinct()
+                .forEach(this::refreshLibraryCount);
     }
 
     @Override
