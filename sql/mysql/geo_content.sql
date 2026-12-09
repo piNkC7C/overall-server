@@ -1,4 +1,4 @@
--- GEO content: AI generation (url-import) + asset overview materials. Custom — not product seed.
+-- GEO content: AI collection (url-import) + asset management materials. Custom — not product seed.
 -- Tenant-shared tables (same as geo_site). Idempotent.
 SET NAMES utf8mb4;
 
@@ -260,7 +260,7 @@ CREATE TABLE IF NOT EXISTS `geo_author` (
   INDEX `idx_geo_author_tenant` (`tenant_id`, `id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='GEO author';
 
--- ========== Button menus (parent: AI Generation 13170 / Asset overview 13146) ==========
+-- ========== Button menus (parent: AI Collection 13170 / Asset Management 13146) ==========
 DELETE FROM system_role_menu WHERE menu_id BETWEEN 13200 AND 13239;
 DELETE FROM system_menu WHERE id BETWEEN 13200 AND 13239;
 

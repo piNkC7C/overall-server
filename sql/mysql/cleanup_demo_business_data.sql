@@ -28,8 +28,9 @@ TRUNCATE TABLE bpm_schedule;
 TRUNCATE TABLE geo_site;
 
 -- ========== GEO 内容运行态（保留 geo_ai_model / geo_prompt 配置）==========
-TRUNCATE TABLE geo_url_import_job_log;
-TRUNCATE TABLE geo_url_import_job;
+-- 保留 AI 采集冻结演示行（id 91001–91009，见 geo_url_import_demo.sql）
+DELETE FROM geo_url_import_job_log WHERE job_id NOT BETWEEN 91001 AND 91009;
+DELETE FROM geo_url_import_job WHERE id NOT BETWEEN 91001 AND 91009;
 TRUNCATE TABLE geo_knowledge_chunk;
 TRUNCATE TABLE geo_knowledge_base;
 TRUNCATE TABLE geo_enterprise_knowledge;

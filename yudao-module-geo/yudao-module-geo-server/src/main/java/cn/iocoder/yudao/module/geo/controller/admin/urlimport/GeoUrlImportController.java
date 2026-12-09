@@ -6,6 +6,7 @@ import cn.iocoder.yudao.module.geo.controller.admin.urlimport.vo.GeoUrlImportJob
 import cn.iocoder.yudao.module.geo.controller.admin.urlimport.vo.GeoUrlImportJobRespVO;
 import cn.iocoder.yudao.module.geo.controller.admin.urlimport.vo.GeoUrlImportJobSaveReqVO;
 import cn.iocoder.yudao.module.geo.controller.admin.urlimport.vo.GeoUrlImportStatusRespVO;
+import cn.iocoder.yudao.module.geo.controller.admin.urlimport.vo.GeoUrlImportSummaryRespVO;
 import cn.iocoder.yudao.module.geo.service.urlimport.GeoUrlImportService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -20,7 +21,7 @@ import java.util.Map;
 
 import static cn.iocoder.yudao.framework.common.pojo.CommonResult.success;
 
-@Tag(name = "管理后台 - GEO AI 生成（URL 导入）")
+@Tag(name = "管理后台 - GEO AI 采集（URL 导入）")
 @RestController
 @RequestMapping("/geo/url-import")
 @Validated
@@ -41,6 +42,13 @@ public class GeoUrlImportController {
     @PreAuthorize("@ss.hasPermission('geo:url-import:query')")
     public CommonResult<PageResult<GeoUrlImportJobRespVO>> getPage(@Valid GeoUrlImportJobPageReqVO pageReqVO) {
         return success(urlImportService.getPage(pageReqVO));
+    }
+
+    @GetMapping("/summary")
+    @Operation(summary = "URL 导入任务汇总")
+    @PreAuthorize("@ss.hasPermission('geo:url-import:query')")
+    public CommonResult<GeoUrlImportSummaryRespVO> getSummary() {
+        return success(urlImportService.getSummary());
     }
 
     @GetMapping("/get")

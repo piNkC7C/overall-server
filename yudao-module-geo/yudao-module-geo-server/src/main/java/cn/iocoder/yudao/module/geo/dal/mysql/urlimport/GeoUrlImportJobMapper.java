@@ -20,10 +20,24 @@ public interface GeoUrlImportJobMapper extends BaseMapperX<GeoUrlImportJobDO> {
     }
 
     default List<GeoUrlImportJobDO> selectQueued(int limit) {
+        // 跳过演示冻结任务（options_json.demo_frozen=true），避免被 Scheduler / Job 推进
         return selectList(new LambdaQueryWrapperX<GeoUrlImportJobDO>()
                 .eq(GeoUrlImportJobDO::getStatus, "queued")
+                .and(w -> w.isNull(GeoUrlImportJobDO::getOptionsJson)
+                        .or()
+                        .notLike(GeoUrlImportJobDO::getOptionsJson, "%\"demo_frozen\":true%"))
                 .orderByAsc(GeoUrlImportJobDO::getId)
                 .last("LIMIT " + limit));
+    }
+
+    default Long selectCountByStatus(String status) {
+        return selectCount(new LambdaQueryWrapperX<GeoUrlImportJobDO>()
+                .eq(GeoUrlImportJobDO::getStatus, status));
+    }
+
+    default Long selectCountInStatuses(java.util.Collection<String> statuses) {
+        return selectCount(new LambdaQueryWrapperX<GeoUrlImportJobDO>()
+                .in(GeoUrlImportJobDO::getStatus, statuses));
     }
 
 }

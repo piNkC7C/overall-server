@@ -1,13 +1,9 @@
 package cn.iocoder.yudao.module.geo.service.urlimport;
 
 import cn.hutool.core.util.StrUtil;
-import cn.hutool.http.HttpRequest;
-import cn.hutool.http.HttpResponse;
 import cn.hutool.json.JSONArray;
 import cn.hutool.json.JSONObject;
 import cn.hutool.json.JSONUtil;
-import cn.iocoder.yudao.framework.mybatis.core.query.LambdaQueryWrapperX;
-import cn.iocoder.yudao.module.geo.dal.dataobject.aimodel.GeoAiModelDO;
 import cn.iocoder.yudao.module.geo.dal.dataobject.keyword.GeoKeywordDO;
 import cn.iocoder.yudao.module.geo.dal.dataobject.keyword.GeoKeywordLibraryDO;
 import cn.iocoder.yudao.module.geo.dal.dataobject.knowledge.GeoKnowledgeBaseDO;
@@ -15,7 +11,6 @@ import cn.iocoder.yudao.module.geo.dal.dataobject.title.GeoTitleDO;
 import cn.iocoder.yudao.module.geo.dal.dataobject.title.GeoTitleLibraryDO;
 import cn.iocoder.yudao.module.geo.dal.dataobject.urlimport.GeoUrlImportJobDO;
 import cn.iocoder.yudao.module.geo.dal.dataobject.urlimport.GeoUrlImportJobLogDO;
-import cn.iocoder.yudao.module.geo.dal.mysql.aimodel.GeoAiModelMapper;
 import cn.iocoder.yudao.module.geo.dal.mysql.keyword.GeoKeywordLibraryMapper;
 import cn.iocoder.yudao.module.geo.dal.mysql.keyword.GeoKeywordMapper;
 import cn.iocoder.yudao.module.geo.dal.mysql.knowledge.GeoKnowledgeBaseMapper;
@@ -23,7 +18,8 @@ import cn.iocoder.yudao.module.geo.dal.mysql.title.GeoTitleLibraryMapper;
 import cn.iocoder.yudao.module.geo.dal.mysql.title.GeoTitleMapper;
 import cn.iocoder.yudao.module.geo.dal.mysql.urlimport.GeoUrlImportJobLogMapper;
 import cn.iocoder.yudao.module.geo.dal.mysql.urlimport.GeoUrlImportJobMapper;
-import cn.iocoder.yudao.module.geo.service.llm.GeoLlmClient;
+import cn.iocoder.yudao.module.geo.service.urlimport.algorithm.GeoUrlImportAlgorithmClient;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -32,23 +28,26 @@ import org.springframework.transaction.annotation.Transactional;
 import java.net.InetAddress;
 import java.net.URI;
 import java.time.LocalDateTime;
-import java.util.*;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 
 import static cn.iocoder.yudao.framework.common.exception.util.ServiceExceptionUtil.exception;
 import static cn.iocoder.yudao.module.geo.enums.ErrorCodeConstants.*;
 
+/**
+ * URL 智能采集编排。解析步骤走 {@link GeoUrlImportAlgorithmClient}（现行 Mock）。
+ */
 @Service
 @Slf4j
 public class GeoUrlImportProcessingServiceImpl implements GeoUrlImportProcessingService {
 
-    private static final Pattern JSON_BLOCK = Pattern.compile("\\{[\\s\\S]*}|\\[[\\s\\S]*]");
+    /** 模拟步骤间隔（每步 5 分钟，便于演示进度与详情态） */
+    private static final long MOCK_STEP_SLEEP_MS = 5L * 60L * 1000L;
 
-    @Resource private GeoAiModelMapper aiModelMapper;
     @Resource private GeoUrlImportJobMapper jobMapper;
     @Resource private GeoUrlImportJobLogMapper jobLogMapper;
-    @Resource private GeoLlmClient llmClient;
+    @Resource private GeoUrlImportAlgorithmClient algorithmClient;
     @Resource private GeoKnowledgeBaseMapper knowledgeBaseMapper;
     @Resource private GeoKeywordLibraryMapper keywordLibraryMapper;
     @Resource private GeoKeywordMapper keywordMapper;
@@ -57,7 +56,8 @@ public class GeoUrlImportProcessingServiceImpl implements GeoUrlImportProcessing
 
     @Override
     public boolean hasReadyAnalysisModel() {
-        return !listReadyChatModels().isEmpty();
+        // 算法未接线前 Mock 始终可用；真实算法就绪后改为探测算法健康/密钥
+        return true;
     }
 
     @Override
@@ -88,15 +88,13 @@ public class GeoUrlImportProcessingServiceImpl implements GeoUrlImportProcessing
                     + StrUtil.blankToDefault(uri.getRawPath(), "/")
                     + (uri.getRawQuery() != null ? "?" + uri.getRawQuery() : "");
             return Map.of("url", normalized, "host", host);
-        } catch (ServiceExceptionLike ignored) {
-            throw exception(URL_IMPORT_INVALID_URL);
         } catch (Exception ex) {
+            if (ex.getClass().getName().contains("ServiceException")) {
+                throw (RuntimeException) ex;
+            }
             throw exception(URL_IMPORT_INVALID_URL);
         }
     }
-
-    /** marker for private catch above */
-    private static class ServiceExceptionLike extends RuntimeException {}
 
     private void assertNotPrivateHost(String host) {
         try {
@@ -106,10 +104,10 @@ public class GeoUrlImportProcessingServiceImpl implements GeoUrlImportProcessing
                 throw exception(URL_IMPORT_INVALID_URL);
             }
         } catch (Exception ex) {
-            // DNS failure: still allow host string; fetch step may fail
             if (ex.getClass().getName().contains("ServiceException")) {
                 throw (RuntimeException) ex;
             }
+            // DNS 失败仍允许 host 字符串；后续算法/抓取可失败
         }
     }
 
@@ -128,97 +126,89 @@ public class GeoUrlImportProcessingServiceImpl implements GeoUrlImportProcessing
 
     @Override
     public void process(GeoUrlImportJobDO job) {
-        assertAnalysisModelReady();
+        if (job == null || isDemoFrozen(job)) {
+            return;
+        }
+        // 乐观抢占 queued，避免 create 异步线程与 Scheduler / run 双跑
+        LocalDateTime startedAt = job.getStartedAt() != null ? job.getStartedAt() : LocalDateTime.now();
+        int claimed = jobMapper.update(null, new LambdaUpdateWrapper<GeoUrlImportJobDO>()
+                .eq(GeoUrlImportJobDO::getId, job.getId())
+                .eq(GeoUrlImportJobDO::getStatus, "queued")
+                .set(GeoUrlImportJobDO::getStatus, "running")
+                .set(GeoUrlImportJobDO::getProgressPercent, 1)
+                .set(GeoUrlImportJobDO::getStartedAt, startedAt)
+                .set(GeoUrlImportJobDO::getFinishedAt, null)
+                .set(GeoUrlImportJobDO::getErrorMessage, ""));
+        if (claimed == 0) {
+            return;
+        }
         job.setStatus("running");
-        job.setStartedAt(job.getStartedAt() != null ? job.getStartedAt() : LocalDateTime.now());
+        job.setProgressPercent(1);
+        job.setStartedAt(startedAt);
         job.setFinishedAt(null);
         job.setErrorMessage("");
-        jobMapper.updateById(job);
 
-        JSONObject options = parseOptions(job);
-        List<String> outputs = options.getJSONArray("outputs") != null
-                ? options.getJSONArray("outputs").toList(String.class)
-                : List.of("knowledge", "keywords", "titles");
-
+        List<String> outputs = parseOutputs(job);
         try {
-            String sourceText = "";
-            String sourceHtml = "";
+            String sourceText;
+            String sourceHtml;
             if ("pasted".equalsIgnoreCase(job.getSourceMode())) {
                 sourceText = StrUtil.nullToEmpty(job.getPastedContent());
                 sourceHtml = sourceText;
-                advance(job, "fetch", 15, "Read pasted content");
+                sleepBriefly();
+                advance(job, "fetch", 15, "geoUrlImport.log.readPasted");
             } else {
-                advance(job, "fetch", 10, "Fetching URL");
-                sourceHtml = fetchUrl(job.getNormalizedUrl());
-                sourceText = stripHtml(sourceHtml);
-                advance(job, "fetch", 20, "Fetched source page");
+                sleepBriefly();
+                advance(job, "fetch", 10, "geoUrlImport.log.fetchStart");
+                sourceText = "Mock fetched content for " + StrUtil.blankToDefault(job.getNormalizedUrl(), job.getUrl());
+                sourceHtml = "<p>" + sourceText + "</p>";
+                sleepBriefly();
+                advance(job, "fetch", 20, "geoUrlImport.log.fetchDone");
             }
 
-            advance(job, "page_json", 30, "Building page JSON");
+            sleepBriefly();
+            advance(job, "page_json", 30, "geoUrlImport.log.buildPageJson");
+            String pageTitle = StrUtil.blankToDefault(job.getProjectName(),
+                    StrUtil.blankToDefault(job.getSourceDomain(), "Mock page"));
+            JSONObject pageJson = buildPageJson(job, pageTitle, sourceText);
             JSONObject page = new JSONObject();
+            page.set("title", pageTitle);
             page.set("summary", StrUtil.maxLength(sourceText, 500));
             page.set("source_html", StrUtil.maxLength(sourceHtml, 20000));
-            page.set("raw_json", new JSONObject().set("url", job.getNormalizedUrl()).set("chars", sourceText.length()));
+            page.set("raw_json", pageJson);
 
-            GeoAiModelDO model = listReadyChatModels().get(0);
-            JSONObject analysis = new JSONObject();
-            analysis.set("analysis_source", "ai");
-            analysis.set("model", new JSONObject().set("name", model.getName()).set("model_id", model.getModelId()));
-
-            // 1) clean
-            advance(job, "knowledge", 40, "Cleaning page with AI");
-            String cleanRaw = chatWithFailover(List.of(
-                    "You extract structured business facts from a web page. Reply with JSON only: "
-                            + "{\"clean_title\":\"\",\"summary\":\"\",\"text\":\"\",\"core_business\":{},\"entities\":[],\"facts\":[],\"noise_removed\":[]}",
-                    "URL: " + job.getNormalizedUrl() + "\nCONTENT:\n" + StrUtil.maxLength(sourceText, 12000)));
-            JSONObject clean = parseJsonObject(cleanRaw);
-            String cleanedText = StrUtil.blankToDefault(clean.getStr("text"), sourceText);
-            String cleanTitle = StrUtil.blankToDefault(clean.getStr("clean_title"),
-                    StrUtil.blankToDefault(job.getProjectName(), "Imported page"));
-
-            if (outputs.contains("knowledge")) {
-                advance(job, "knowledge", 55, "Generating knowledge markdown");
-                String knowledgeRaw = chatWithFailover(List.of(
-                        "Create a knowledge base article from cleaned facts. Reply JSON only: "
-                                + "{\"summary\":\"\",\"library_name\":\"\",\"knowledge_markdown\":\"# ...\"}",
-                        "Title: " + cleanTitle + "\nSummary: " + clean.getStr("summary") + "\nText:\n"
-                                + StrUtil.maxLength(cleanedText, 10000)));
-                JSONObject knowledge = parseJsonObject(knowledgeRaw);
-                analysis.set("summary", knowledge.getStr("summary"));
-                analysis.set("library_name", StrUtil.blankToDefault(knowledge.getStr("library_name"), cleanTitle));
-                analysis.set("knowledge_markdown", knowledge.getStr("knowledge_markdown"));
-            } else {
-                analysis.set("library_name", cleanTitle);
-                analysis.set("summary", clean.getStr("summary"));
-                analysis.set("knowledge_markdown", "");
-            }
-
+            sleepBriefly();
+            advance(job, "knowledge", 45, "geoUrlImport.log.generateKnowledge");
             if (outputs.contains("keywords")) {
-                advance(job, "keywords", 70, "Extracting GEO keywords");
-                String keywordsRaw = chatWithFailover(List.of(
-                        "Extract about 10 core business keywords for GEO. Reply JSON only: {\"keywords\":[\"...\"]}",
-                        StrUtil.maxLength(cleanedText, 8000)));
-                analysis.set("keywords", extractStringList(keywordsRaw, "keywords"));
-            } else {
-                analysis.set("keywords", new JSONArray());
+                sleepBriefly();
+                advance(job, "keywords", 65, "geoUrlImport.log.extractKeywords");
             }
-
             if (outputs.contains("titles")) {
-                advance(job, "titles", 85, "Generating title candidates");
-                String titlesRaw = chatWithFailover(List.of(
-                        "Generate about 20 GEO-oriented title candidates. Reply JSON only: {\"titles\":[\"...\"]}",
-                        "Library: " + analysis.getStr("library_name") + "\nKeywords: " + analysis.get("keywords")
-                                + "\nSummary: " + analysis.getStr("summary")));
-                analysis.set("titles", extractStringList(titlesRaw, "titles"));
-            } else {
-                analysis.set("titles", new JSONArray());
+                sleepBriefly();
+                advance(job, "titles", 80, "geoUrlImport.log.generateTitles");
             }
 
-            analysis.set("page_json", page.get("raw_json"));
+            // 算法缺口：现行 Mock；接线后只换 GeoUrlImportAlgorithmClient 实现
+            JSONObject analysis = algorithmClient.analyze(new GeoUrlImportAlgorithmClient.AnalyzeRequest(
+                    job.getId(),
+                    job.getSourceMode(),
+                    job.getNormalizedUrl(),
+                    job.getSourceDomain(),
+                    job.getProjectName(),
+                    job.getSourceLabel(),
+                    sourceText,
+                    outputs));
+            analysis.set("page_json", pageJson);
+
+            sleepBriefly();
+            advance(job, "preview", 95, "geoUrlImport.log.preparePreview");
 
             JSONObject result = new JSONObject();
             result.set("page", page);
             result.set("analysis", analysis);
+            result.set("source", new JSONObject()
+                    .set("normalized_url", job.getNormalizedUrl())
+                    .set("domain", job.getSourceDomain()));
             result.set("import", new JSONObject().set("status", "preview"));
 
             job.setResultJson(result.toString());
@@ -228,7 +218,7 @@ public class GeoUrlImportProcessingServiceImpl implements GeoUrlImportProcessing
             job.setFinishedAt(LocalDateTime.now());
             job.setErrorMessage("");
             jobMapper.updateById(job);
-            appendLog(job.getId(), "preview", "info", "Preview ready");
+            appendLog(job.getId(), "preview", "info", "geoUrlImport.log.previewReady");
         } catch (Exception ex) {
             log.warn("[process] job={} error", job.getId(), ex);
             job.setStatus("failed");
@@ -236,16 +226,43 @@ public class GeoUrlImportProcessingServiceImpl implements GeoUrlImportProcessing
             job.setFinishedAt(LocalDateTime.now());
             job.setProgressPercent(Math.max(1, job.getProgressPercent() == null ? 1 : job.getProgressPercent()));
             jobMapper.updateById(job);
-            appendLog(job.getId(), job.getCurrentStep(), "error", "Failed: " + ex.getMessage());
+            appendLog(job.getId(), job.getCurrentStep(), "error", "geoUrlImport.log.failed");
+        }
+    }
+
+    private static JSONObject buildPageJson(GeoUrlImportJobDO job, String title, String sourceText) {
+        JSONObject pageJson = new JSONObject();
+        pageJson.set("url", StrUtil.blankToDefault(job.getNormalizedUrl(), job.getUrl()));
+        pageJson.set("domain", StrUtil.nullToEmpty(job.getSourceDomain()));
+        pageJson.set("title", title);
+        pageJson.set("source_mode", job.getSourceMode());
+        pageJson.set("chars", StrUtil.length(sourceText));
+        pageJson.set("mock", true);
+        JSONArray headings = new JSONArray();
+        headings.add("Overview");
+        headings.add("Key facts");
+        headings.add("GEO notes");
+        pageJson.set("headings", headings);
+        pageJson.set("language", "en");
+        pageJson.set("extracted_at", LocalDateTime.now().toString());
+        return pageJson;
+    }
+
+    /** 演示冻结任务不推进（options_json.demo_frozen=true） */
+    public static boolean isDemoFrozen(GeoUrlImportJobDO job) {
+        if (job == null || StrUtil.isBlank(job.getOptionsJson())) {
+            return false;
+        }
+        try {
+            return Boolean.TRUE.equals(JSONUtil.parseObj(job.getOptionsJson()).getBool("demo_frozen"));
+        } catch (Exception ex) {
+            return false;
         }
     }
 
     @Override
     @Transactional(rollbackFor = Exception.class)
     public Map<String, Object> commit(GeoUrlImportJobDO job) {
-        if (!"completed".equals(job.getStatus()) && !"preview".equals(job.getCurrentStep())) {
-            // allow completed preview
-        }
         if (StrUtil.isBlank(job.getResultJson())) {
             throw exception(URL_IMPORT_NOT_READY);
         }
@@ -352,7 +369,7 @@ public class GeoUrlImportProcessingServiceImpl implements GeoUrlImportProcessing
         job.setResultJson(result.toString());
         job.setCurrentStep("imported");
         jobMapper.updateById(job);
-        appendLog(job.getId(), "imported", "info", "Committed into material libraries");
+        appendLog(job.getId(), "imported", "info", "geoUrlImport.log.commitDone");
 
         Map<String, Object> summary = new LinkedHashMap<>();
         summary.put("knowledge_base", knowledgeName);
@@ -402,97 +419,12 @@ public class GeoUrlImportProcessingServiceImpl implements GeoUrlImportProcessing
         jobLogMapper.insert(logRow);
     }
 
-    private List<GeoAiModelDO> listReadyChatModels() {
-        return aiModelMapper.selectList(new LambdaQueryWrapperX<GeoAiModelDO>()
-                .eq(GeoAiModelDO::getStatus, "active")
-                .eq(GeoAiModelDO::getModelType, "chat")
-                .ne(GeoAiModelDO::getApiUrl, "")
-                .ne(GeoAiModelDO::getApiKey, "")
-                .orderByAsc(GeoAiModelDO::getFailoverPriority)
-                .orderByAsc(GeoAiModelDO::getId));
-    }
-
-    private String chatWithFailover(List<String> prompts) {
-        List<GeoAiModelDO> models = listReadyChatModels();
-        Exception last = null;
-        for (GeoAiModelDO model : models) {
-            try {
-                if (prompts.size() >= 2) {
-                    return llmClient.chat(model, prompts.get(0), prompts.get(1));
-                }
-                return llmClient.chat(model, prompts.get(0));
-            } catch (Exception ex) {
-                last = ex;
-                log.warn("[chatWithFailover] model={} failed: {}", model.getId(), ex.getMessage());
-            }
-        }
-        throw new IllegalStateException(last != null ? last.getMessage() : "No AI model available");
-    }
-
-    private String fetchUrl(String url) {
-        try (HttpResponse response = HttpRequest.get(url)
-                .timeout(30_000)
-                .header("User-Agent", "OverallGeoUrlImport/1.0")
-                .execute()) {
-            if (!response.isOk()) {
-                throw new IllegalStateException("Fetch HTTP " + response.getStatus());
-            }
-            return response.body();
-        }
-    }
-
-    private static String stripHtml(String html) {
-        if (html == null) {
-            return "";
-        }
-        String text = html.replaceAll("(?is)<script[^>]*>.*?</script>", " ")
-                .replaceAll("(?is)<style[^>]*>.*?</style>", " ")
-                .replaceAll("(?is)<[^>]+>", " ")
-                .replaceAll("&nbsp;", " ")
-                .replaceAll("\\s+", " ")
-                .trim();
-        return text;
-    }
-
-    private static JSONObject parseJsonObject(String raw) {
-        String body = StrUtil.nullToEmpty(raw).trim();
+    private static void sleepBriefly() {
         try {
-            if (body.startsWith("{")) {
-                return JSONUtil.parseObj(body);
-            }
-            Matcher matcher = JSON_BLOCK.matcher(body);
-            if (matcher.find()) {
-                String block = matcher.group();
-                if (block.startsWith("{")) {
-                    return JSONUtil.parseObj(block);
-                }
-            }
-        } catch (Exception ignored) {
+            Thread.sleep(MOCK_STEP_SLEEP_MS);
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
         }
-        JSONObject fallback = new JSONObject();
-        fallback.set("summary", StrUtil.maxLength(body, 300));
-        fallback.set("text", body);
-        fallback.set("library_name", "Imported");
-        fallback.set("knowledge_markdown", "# Imported\n\n" + StrUtil.maxLength(body, 2000));
-        return fallback;
-    }
-
-    private static JSONArray extractStringList(String raw, String key) {
-        try {
-            JSONObject obj = parseJsonObject(raw);
-            if (obj.getJSONArray(key) != null) {
-                return obj.getJSONArray(key);
-            }
-        } catch (Exception ignored) {
-        }
-        JSONArray arr = new JSONArray();
-        for (String line : StrUtil.nullToEmpty(raw).split("\\n")) {
-            String item = line.replaceAll("^\\s*\\d+[.)]\\s*", "").trim();
-            if (item.length() > 1) {
-                arr.add(item);
-            }
-        }
-        return arr;
     }
 
 }

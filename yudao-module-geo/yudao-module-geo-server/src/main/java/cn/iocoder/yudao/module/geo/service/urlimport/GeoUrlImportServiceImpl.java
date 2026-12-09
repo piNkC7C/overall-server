@@ -79,7 +79,7 @@ public class GeoUrlImportServiceImpl implements GeoUrlImportService {
         log.setJobId(job.getId());
         log.setStep("queued");
         log.setLevel("info");
-        log.setMessage("URL import job created");
+        log.setMessage("geoUrlImport.log.jobCreated");
         jobLogMapper.insert(log);
         // 异步执行，避免 HTTP 超时；Scheduler / XXL 也会消费 queued
         Long jobId = job.getId();
@@ -102,6 +102,16 @@ public class GeoUrlImportServiceImpl implements GeoUrlImportService {
     }
 
     @Override
+    public GeoUrlImportSummaryRespVO getSummary() {
+        GeoUrlImportSummaryRespVO summary = new GeoUrlImportSummaryRespVO();
+        summary.setTotal(jobMapper.selectCount());
+        summary.setCompleted(jobMapper.selectCountByStatus("completed"));
+        summary.setRunning(jobMapper.selectCountInStatuses(List.of("queued", "running")));
+        summary.setFailed(jobMapper.selectCountByStatus("failed"));
+        return summary;
+    }
+
+    @Override
     public GeoUrlImportJobRespVO get(Long id) {
         GeoUrlImportJobDO job = validateExists(id);
         GeoUrlImportJobRespVO resp = BeanUtils.toBean(job, GeoUrlImportJobRespVO.class);
@@ -112,6 +122,9 @@ public class GeoUrlImportServiceImpl implements GeoUrlImportService {
     @Override
     public void run(Long id) {
         GeoUrlImportJobDO job = validateExists(id);
+        if (GeoUrlImportProcessingServiceImpl.isDemoFrozen(job)) {
+            return;
+        }
         if (!List.of("queued", "failed").contains(job.getStatus())) {
             return;
         }
@@ -129,7 +142,7 @@ public class GeoUrlImportServiceImpl implements GeoUrlImportService {
             log.setJobId(id);
             log.setStep("queued");
             log.setLevel("info");
-            log.setMessage("Manual retry queued");
+            log.setMessage("geoUrlImport.log.retryQueued");
             jobLogMapper.insert(log);
         }
         // 同步执行一小批；批量由 Job/Scheduler 拉 queued

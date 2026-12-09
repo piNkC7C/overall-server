@@ -5,6 +5,7 @@ import cn.iocoder.yudao.module.geo.controller.admin.urlimport.vo.GeoUrlImportJob
 import cn.iocoder.yudao.module.geo.controller.admin.urlimport.vo.GeoUrlImportJobRespVO;
 import cn.iocoder.yudao.module.geo.controller.admin.urlimport.vo.GeoUrlImportJobSaveReqVO;
 import cn.iocoder.yudao.module.geo.controller.admin.urlimport.vo.GeoUrlImportStatusRespVO;
+import cn.iocoder.yudao.module.geo.controller.admin.urlimport.vo.GeoUrlImportSummaryRespVO;
 
 import java.util.Map;
 
@@ -13,6 +14,8 @@ public interface GeoUrlImportService {
     Long create(GeoUrlImportJobSaveReqVO createReqVO);
 
     PageResult<GeoUrlImportJobRespVO> getPage(GeoUrlImportJobPageReqVO pageReqVO);
+
+    GeoUrlImportSummaryRespVO getSummary();
 
     GeoUrlImportJobRespVO get(Long id);
 

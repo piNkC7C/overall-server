@@ -46,8 +46,8 @@ DELETE FROM system_menu WHERE id IN (13121,13122,13131,13146,13170,13176,13177);
 INSERT INTO `system_menu`
 (`id`,`name`,`permission`,`type`,`sort`,`parent_id`,`path`,`icon`,`component`,`component_name`,`status`,`visible`,`keep_alive`,`always_show`,`creator`,`create_time`,`updater`,`update_time`,`deleted`)
 VALUES
-(13170,'AI Generation','geo:url-import:query',2,1,12943,'ai-generation','ep:magic-stick','geo/url-import/index','GeoUrlImport',0,b'1',b'1',b'1','1',NOW(),'1',NOW(),b'0'),
-(13146,'Asset overview','geo:material:query',2,2,12943,'materials','ep:folder','geo/material/hub','GeoMaterialHub',0,b'1',b'1',b'1','1',NOW(),'1',NOW(),b'0'),
+(13170,'AI Collection','geo:url-import:query',2,1,12943,'ai-generation','ep:magic-stick','geo/url-import/index','GeoUrlImport',0,b'1',b'1',b'1','1',NOW(),'1',NOW(),b'0'),
+(13146,'Asset Management','geo:material:query',2,2,12943,'materials','ep:folder','geo/material/hub','GeoMaterialHub',0,b'1',b'1',b'1','1',NOW(),'1',NOW(),b'0'),
 (13176,'AI Rewrite','geo:rewrite:query',2,3,12943,'rewrite','ep:edit','geo/rewrite/index','GeoRewrite',0,b'1',b'1',b'1','1',NOW(),'1',NOW(),b'0'),
 (13177,'Content production','geo:task:query',2,4,12943,'task','ep:list','geo/task/index','GeoTask',0,b'1',b'1',b'1','1',NOW(),'1',NOW(),b'0'),
 (13131,'Content library','geo:article:query',2,5,12943,'article','ep:document','geo/article/index','GeoArticle',0,b'1',b'1',b'1','1',NOW(),'1',NOW(),b'0'),
