@@ -1,21 +1,14 @@
 package cn.iocoder.yudao.module.geo.service.knowledge;
 
 import cn.hutool.core.util.StrUtil;
-import cn.hutool.json.JSONArray;
-import cn.hutool.json.JSONObject;
-import cn.hutool.json.JSONUtil;
 import cn.iocoder.yudao.framework.common.pojo.PageResult;
 import cn.iocoder.yudao.framework.common.util.object.BeanUtils;
-import cn.iocoder.yudao.framework.mybatis.core.query.LambdaQueryWrapperX;
 import cn.iocoder.yudao.module.geo.controller.admin.knowledge.vo.GeoKnowledgeBasePageReqVO;
 import cn.iocoder.yudao.module.geo.controller.admin.knowledge.vo.GeoKnowledgeBaseSaveReqVO;
-import cn.iocoder.yudao.module.geo.dal.dataobject.aimodel.GeoAiModelDO;
 import cn.iocoder.yudao.module.geo.dal.dataobject.knowledge.GeoKnowledgeBaseDO;
 import cn.iocoder.yudao.module.geo.dal.dataobject.knowledge.GeoKnowledgeChunkDO;
-import cn.iocoder.yudao.module.geo.dal.mysql.aimodel.GeoAiModelMapper;
 import cn.iocoder.yudao.module.geo.dal.mysql.knowledge.GeoKnowledgeBaseMapper;
 import cn.iocoder.yudao.module.geo.dal.mysql.knowledge.GeoKnowledgeChunkMapper;
-import cn.iocoder.yudao.module.geo.service.llm.GeoLlmClient;
 import jakarta.annotation.Resource;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -37,10 +30,6 @@ public class GeoKnowledgeBaseServiceImpl implements GeoKnowledgeBaseService {
     private GeoKnowledgeBaseMapper mapper;
     @Resource
     private GeoKnowledgeChunkMapper chunkMapper;
-    @Resource
-    private GeoAiModelMapper aiModelMapper;
-    @Resource
-    private GeoLlmClient llmClient;
 
     @Override
     public Long create(GeoKnowledgeBaseSaveReqVO createReqVO) {
@@ -88,12 +77,6 @@ public class GeoKnowledgeBaseServiceImpl implements GeoKnowledgeBaseService {
         GeoKnowledgeBaseDO kb = validateExists(id);
         chunkMapper.deleteByKnowledgeBaseId(id);
         List<String> parts = splitContent(StrUtil.nullToEmpty(kb.getContent()));
-        GeoAiModelDO embedding = aiModelMapper.selectOne(new LambdaQueryWrapperX<GeoAiModelDO>()
-                .eq(GeoAiModelDO::getStatus, "active")
-                .eq(GeoAiModelDO::getModelType, "embedding")
-                .orderByAsc(GeoAiModelDO::getFailoverPriority)
-                .last("LIMIT 1"));
-        int vectorized = 0;
         int index = 0;
         for (String part : parts) {
             GeoKnowledgeChunkDO chunk = new GeoKnowledgeChunkDO();
@@ -101,25 +84,10 @@ public class GeoKnowledgeBaseServiceImpl implements GeoKnowledgeBaseService {
             chunk.setChunkIndex(index++);
             chunk.setContent(part);
             chunk.setEmbeddingDimensions(0);
-            if (embedding != null) {
-                try {
-                    String raw = llmClient.embed(embedding, StrUtil.maxLength(part, 2000));
-                    JSONObject json = JSONUtil.parseObj(raw);
-                    JSONArray emb = json.getByPath("data[0].embedding", JSONArray.class);
-                    if (emb != null) {
-                        chunk.setEmbeddingModelId(embedding.getId());
-                        chunk.setEmbeddingDimensions(emb.size());
-                        chunk.setEmbeddingJson(emb.toString());
-                        vectorized++;
-                    }
-                } catch (Exception ignored) {
-                    // 无 embedding 也保留切片
-                }
-            }
             chunkMapper.insert(chunk);
         }
         kb.setChunkCount(parts.size());
-        kb.setVectorizedChunkCount(vectorized);
+        kb.setVectorizedChunkCount(0);
         mapper.updateById(kb);
     }
 

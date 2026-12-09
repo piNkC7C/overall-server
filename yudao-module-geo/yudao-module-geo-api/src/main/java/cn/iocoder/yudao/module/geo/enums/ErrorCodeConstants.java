@@ -11,8 +11,6 @@ public interface ErrorCodeConstants {
     ErrorCode SITE_NOT_EXISTS = new ErrorCode(1_072_000_000, "Site was not found.");
     ErrorCode SITE_NAME_DUPLICATE = new ErrorCode(1_072_000_001, "A site with this name already exists.");
 
-    ErrorCode AI_MODEL_NOT_EXISTS = new ErrorCode(1_072_001_000, "AI model was not found.");
-    ErrorCode AI_MODEL_NOT_READY = new ErrorCode(1_072_001_001, "No ready chat AI model. Configure an active chat model first.");
     ErrorCode PROMPT_NOT_EXISTS = new ErrorCode(1_072_001_010, "Prompt was not found.");
 
     ErrorCode URL_IMPORT_NOT_EXISTS = new ErrorCode(1_072_002_000, "URL import job was not found.");

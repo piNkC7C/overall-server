@@ -25,8 +25,6 @@ public class GeoMaterialSummaryRespVO {
     private Long images;
     @Schema(description = "作者数")
     private Long authors;
-    @Schema(description = "AI 模型数")
-    private Long aiModels;
     @Schema(description = "提示词数")
     private Long prompts;
     @Schema(description = "知识切片数")
@@ -35,12 +33,6 @@ public class GeoMaterialSummaryRespVO {
     private Long vectorizedChunks;
     @Schema(description = "未向量化切片数")
     private Long unvectorizedChunks;
-    @Schema(description = "启用中的 embedding 模型数")
-    private Long activeEmbeddingModels;
-    @Schema(description = "默认 embedding 模型名")
-    private String defaultEmbeddingModel;
-    @Schema(description = "切片策略")
-    private String chunkStrategy;
     @Schema(description = "知识最近更新时间")
     private String latestKnowledgeUpdatedAt;
     @Schema(description = "元数据就绪知识库数")
@@ -53,7 +45,7 @@ public class GeoMaterialSummaryRespVO {
     private Long knowledgeQuotaUsed;
     @Schema(description = "知识库容量上限；null 表示不限")
     private Long knowledgeQuotaLimit;
-    @Schema(description = "知识健康：ready/needs_vectorization/no_embedding/empty")
+    @Schema(description = "知识健康：ready/needs_vectorization/empty")
     private String knowledgeHealth;
 
 }

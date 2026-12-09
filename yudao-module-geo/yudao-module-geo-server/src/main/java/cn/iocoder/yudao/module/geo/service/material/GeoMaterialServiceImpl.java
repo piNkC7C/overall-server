@@ -2,12 +2,10 @@ package cn.iocoder.yudao.module.geo.service.material;
 
 import cn.iocoder.yudao.framework.mybatis.core.query.LambdaQueryWrapperX;
 import cn.iocoder.yudao.module.geo.controller.admin.material.vo.GeoMaterialSummaryRespVO;
-import cn.iocoder.yudao.module.geo.dal.dataobject.aimodel.GeoAiModelDO;
 import cn.iocoder.yudao.module.geo.dal.dataobject.image.GeoImageDO;
 import cn.iocoder.yudao.module.geo.dal.dataobject.keyword.GeoKeywordDO;
 import cn.iocoder.yudao.module.geo.dal.dataobject.knowledge.GeoKnowledgeBaseDO;
 import cn.iocoder.yudao.module.geo.dal.dataobject.title.GeoTitleDO;
-import cn.iocoder.yudao.module.geo.dal.mysql.aimodel.GeoAiModelMapper;
 import cn.iocoder.yudao.module.geo.dal.mysql.author.GeoAuthorMapper;
 import cn.iocoder.yudao.module.geo.dal.mysql.enterpriseknowledge.GeoEnterpriseKnowledgeMapper;
 import cn.iocoder.yudao.module.geo.dal.mysql.image.GeoImageLibraryMapper;
@@ -38,7 +36,6 @@ public class GeoMaterialServiceImpl implements GeoMaterialService {
     @Resource private GeoImageLibraryMapper imageLibraryMapper;
     @Resource private GeoImageMapper imageMapper;
     @Resource private GeoAuthorMapper authorMapper;
-    @Resource private GeoAiModelMapper aiModelMapper;
     @Resource private GeoPromptMapper promptMapper;
 
     @Override
@@ -47,9 +44,6 @@ public class GeoMaterialServiceImpl implements GeoMaterialService {
         long knowledge = knowledgeBaseMapper.selectCount();
         long chunks = knowledgeChunkMapper.selectCount();
         long vectorized = knowledgeChunkMapper.selectVectorizedCount();
-        long embeddingModels = aiModelMapper.selectCount(new LambdaQueryWrapperX<GeoAiModelDO>()
-                .eq(GeoAiModelDO::getStatus, "active")
-                .eq(GeoAiModelDO::getModelType, "embedding"));
         vo.setEnterprise(enterpriseKnowledgeMapper.selectCount());
         vo.setKnowledge(knowledge);
         vo.setKeywordLibraries(keywordLibraryMapper.selectCount());
@@ -91,19 +85,10 @@ public class GeoMaterialServiceImpl implements GeoMaterialService {
                     .in(GeoImageDO::getLibraryId, imageLibIds)));
         }
         vo.setAuthors(authorMapper.selectCount());
-        vo.setAiModels(aiModelMapper.selectCount());
         vo.setPrompts(promptMapper.selectCount());
         vo.setKnowledgeChunks(chunks);
         vo.setVectorizedChunks(vectorized);
         vo.setUnvectorizedChunks(Math.max(0, chunks - vectorized));
-        vo.setActiveEmbeddingModels(embeddingModels);
-        List<GeoAiModelDO> emb = aiModelMapper.selectList(new LambdaQueryWrapperX<GeoAiModelDO>()
-                .eq(GeoAiModelDO::getStatus, "active")
-                .eq(GeoAiModelDO::getModelType, "embedding")
-                .orderByAsc(GeoAiModelDO::getFailoverPriority)
-                .last("LIMIT 1"));
-        vo.setDefaultEmbeddingModel(emb.isEmpty() ? "" : emb.get(0).getName());
-        vo.setChunkStrategy("rule");
         List<GeoKnowledgeBaseDO> latest = knowledgeBaseMapper.selectList(new LambdaQueryWrapperX<GeoKnowledgeBaseDO>()
                 .orderByDesc(GeoKnowledgeBaseDO::getUpdateTime)
                 .last("LIMIT 1"));
@@ -126,8 +111,6 @@ public class GeoMaterialServiceImpl implements GeoMaterialService {
         vo.setKnowledgeQuotaLimit(20L);
         if (knowledge <= 0) {
             vo.setKnowledgeHealth("empty");
-        } else if (embeddingModels <= 0) {
-            vo.setKnowledgeHealth("no_embedding");
         } else if (chunks - vectorized > 0) {
             vo.setKnowledgeHealth("needs_vectorization");
         } else {
