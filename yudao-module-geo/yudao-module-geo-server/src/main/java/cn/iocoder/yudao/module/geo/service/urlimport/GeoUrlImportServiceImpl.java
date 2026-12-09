@@ -31,7 +31,6 @@ public class GeoUrlImportServiceImpl implements GeoUrlImportService {
 
     @Override
     public Long create(GeoUrlImportJobSaveReqVO createReqVO) {
-        processingService.assertAnalysisModelReady();
         String sourceMode = StrUtil.blankToDefault(createReqVO.getSourceMode(), "url");
         Map<String, String> normalized = Map.of("url", "", "host", "");
         if (!"pasted".equals(sourceMode)) {
@@ -128,7 +127,6 @@ public class GeoUrlImportServiceImpl implements GeoUrlImportService {
         if (!List.of("queued", "failed").contains(job.getStatus())) {
             return;
         }
-        processingService.assertAnalysisModelReady();
         if ("failed".equals(job.getStatus())) {
             job.setStatus("queued");
             job.setCurrentStep("queued");
@@ -178,11 +176,6 @@ public class GeoUrlImportServiceImpl implements GeoUrlImportService {
     public void delete(Long id) {
         validateExists(id);
         jobMapper.deleteById(id);
-    }
-
-    @Override
-    public boolean isAiModelReady() {
-        return processingService.hasReadyAnalysisModel();
     }
 
     private GeoUrlImportJobDO validateExists(Long id) {

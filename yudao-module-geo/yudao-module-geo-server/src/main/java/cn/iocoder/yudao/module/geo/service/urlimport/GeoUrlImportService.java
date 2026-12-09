@@ -29,6 +29,4 @@ public interface GeoUrlImportService {
 
     void delete(Long id);
 
-    boolean isAiModelReady();
-
 }

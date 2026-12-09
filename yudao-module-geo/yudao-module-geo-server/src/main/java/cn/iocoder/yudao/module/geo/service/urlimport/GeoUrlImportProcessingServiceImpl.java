@@ -55,19 +55,6 @@ public class GeoUrlImportProcessingServiceImpl implements GeoUrlImportProcessing
     @Resource private GeoTitleMapper titleMapper;
 
     @Override
-    public boolean hasReadyAnalysisModel() {
-        // 算法未接线前 Mock 始终可用；真实算法就绪后改为探测算法健康/密钥
-        return true;
-    }
-
-    @Override
-    public void assertAnalysisModelReady() {
-        if (!hasReadyAnalysisModel()) {
-            throw exception(AI_MODEL_NOT_READY);
-        }
-    }
-
-    @Override
     public Map<String, String> normalizeInputUrl(String url) {
         String raw = StrUtil.trim(url);
         if (StrUtil.isBlank(raw)) {

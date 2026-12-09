@@ -102,11 +102,4 @@ public class GeoUrlImportController {
         return success(true);
     }
 
-    @GetMapping("/ai-model-ready")
-    @Operation(summary = "是否已配置可用 Chat 模型")
-    @PreAuthorize("@ss.hasPermission('geo:url-import:query')")
-    public CommonResult<Boolean> aiModelReady() {
-        return success(urlImportService.isAiModelReady());
-    }
-
 }

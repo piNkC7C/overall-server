@@ -9,10 +9,6 @@ import java.util.Map;
  */
 public interface GeoUrlImportProcessingService {
 
-    boolean hasReadyAnalysisModel();
-
-    void assertAnalysisModelReady();
-
     Map<String, String> normalizeInputUrl(String url);
 
     void process(GeoUrlImportJobDO job);
