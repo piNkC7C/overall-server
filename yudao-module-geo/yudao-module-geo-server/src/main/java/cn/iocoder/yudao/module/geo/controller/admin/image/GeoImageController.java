@@ -3,6 +3,7 @@ package cn.iocoder.yudao.module.geo.controller.admin.image;
 import cn.iocoder.yudao.framework.common.pojo.CommonResult;
 import cn.iocoder.yudao.framework.common.pojo.PageResult;
 import cn.iocoder.yudao.framework.common.util.object.BeanUtils;
+import cn.iocoder.yudao.module.geo.controller.admin.image.vo.GeoImageImportReqVO;
 import cn.iocoder.yudao.module.geo.controller.admin.image.vo.GeoImagePageReqVO;
 import cn.iocoder.yudao.module.geo.controller.admin.image.vo.GeoImageRespVO;
 import cn.iocoder.yudao.module.geo.controller.admin.image.vo.GeoImageSaveReqVO;
@@ -33,6 +34,13 @@ public class GeoImageController {
     @PreAuthorize("@ss.hasPermission('geo:image:create')")
     public CommonResult<Long> create(@Valid @RequestBody GeoImageSaveReqVO createReqVO) {
         return success(service.create(createReqVO));
+    }
+
+    @PostMapping("/import")
+    @Operation(summary = "批量导入 GEO 图片（按行，name|url 或 url）")
+    @PreAuthorize("@ss.hasPermission('geo:image:create')")
+    public CommonResult<Integer> importLines(@Valid @RequestBody GeoImageImportReqVO importReqVO) {
+        return success(service.importLines(importReqVO));
     }
 
     @PutMapping("/update")

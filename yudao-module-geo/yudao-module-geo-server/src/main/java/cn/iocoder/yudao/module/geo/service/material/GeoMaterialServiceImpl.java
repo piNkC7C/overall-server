@@ -3,7 +3,10 @@ package cn.iocoder.yudao.module.geo.service.material;
 import cn.iocoder.yudao.framework.mybatis.core.query.LambdaQueryWrapperX;
 import cn.iocoder.yudao.module.geo.controller.admin.material.vo.GeoMaterialSummaryRespVO;
 import cn.iocoder.yudao.module.geo.dal.dataobject.aimodel.GeoAiModelDO;
+import cn.iocoder.yudao.module.geo.dal.dataobject.image.GeoImageDO;
+import cn.iocoder.yudao.module.geo.dal.dataobject.keyword.GeoKeywordDO;
 import cn.iocoder.yudao.module.geo.dal.dataobject.knowledge.GeoKnowledgeBaseDO;
+import cn.iocoder.yudao.module.geo.dal.dataobject.title.GeoTitleDO;
 import cn.iocoder.yudao.module.geo.dal.mysql.aimodel.GeoAiModelMapper;
 import cn.iocoder.yudao.module.geo.dal.mysql.author.GeoAuthorMapper;
 import cn.iocoder.yudao.module.geo.dal.mysql.enterpriseknowledge.GeoEnterpriseKnowledgeMapper;
@@ -50,11 +53,43 @@ public class GeoMaterialServiceImpl implements GeoMaterialService {
         vo.setEnterprise(enterpriseKnowledgeMapper.selectCount());
         vo.setKnowledge(knowledge);
         vo.setKeywordLibraries(keywordLibraryMapper.selectCount());
-        vo.setKeywords(keywordMapper.selectCount());
+        // Count only items whose library still exists; soft-delete orphans from older non-cascade deletes.
+        // Use tenant-scoped id lists (not raw notInSql) so cross-tenant id reuse cannot hide orphans.
+        List<Long> keywordLibIds = keywordLibraryMapper.selectList().stream()
+                .map(lib -> lib.getId()).toList();
+        if (keywordLibIds.isEmpty()) {
+            keywordMapper.delete(new LambdaQueryWrapperX<GeoKeywordDO>().isNotNull(GeoKeywordDO::getId));
+            vo.setKeywords(0L);
+        } else {
+            keywordMapper.delete(new LambdaQueryWrapperX<GeoKeywordDO>()
+                    .notIn(GeoKeywordDO::getLibraryId, keywordLibIds));
+            vo.setKeywords(keywordMapper.selectCount(new LambdaQueryWrapperX<GeoKeywordDO>()
+                    .in(GeoKeywordDO::getLibraryId, keywordLibIds)));
+        }
         vo.setTitleLibraries(titleLibraryMapper.selectCount());
-        vo.setTitles(titleMapper.selectCount());
+        List<Long> titleLibIds = titleLibraryMapper.selectList().stream()
+                .map(lib -> lib.getId()).toList();
+        if (titleLibIds.isEmpty()) {
+            titleMapper.delete(new LambdaQueryWrapperX<GeoTitleDO>().isNotNull(GeoTitleDO::getId));
+            vo.setTitles(0L);
+        } else {
+            titleMapper.delete(new LambdaQueryWrapperX<GeoTitleDO>()
+                    .notIn(GeoTitleDO::getLibraryId, titleLibIds));
+            vo.setTitles(titleMapper.selectCount(new LambdaQueryWrapperX<GeoTitleDO>()
+                    .in(GeoTitleDO::getLibraryId, titleLibIds)));
+        }
         vo.setImageLibraries(imageLibraryMapper.selectCount());
-        vo.setImages(imageMapper.selectCount());
+        List<Long> imageLibIds = imageLibraryMapper.selectList().stream()
+                .map(lib -> lib.getId()).toList();
+        if (imageLibIds.isEmpty()) {
+            imageMapper.delete(new LambdaQueryWrapperX<GeoImageDO>().isNotNull(GeoImageDO::getId));
+            vo.setImages(0L);
+        } else {
+            imageMapper.delete(new LambdaQueryWrapperX<GeoImageDO>()
+                    .notIn(GeoImageDO::getLibraryId, imageLibIds));
+            vo.setImages(imageMapper.selectCount(new LambdaQueryWrapperX<GeoImageDO>()
+                    .in(GeoImageDO::getLibraryId, imageLibIds)));
+        }
         vo.setAuthors(authorMapper.selectCount());
         vo.setAiModels(aiModelMapper.selectCount());
         vo.setPrompts(promptMapper.selectCount());

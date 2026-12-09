@@ -3,6 +3,7 @@ package cn.iocoder.yudao.module.geo.controller.admin.title;
 import cn.iocoder.yudao.framework.common.pojo.CommonResult;
 import cn.iocoder.yudao.framework.common.pojo.PageResult;
 import cn.iocoder.yudao.framework.common.util.object.BeanUtils;
+import cn.iocoder.yudao.module.geo.controller.admin.title.vo.GeoTitleImportReqVO;
 import cn.iocoder.yudao.module.geo.controller.admin.title.vo.GeoTitlePageReqVO;
 import cn.iocoder.yudao.module.geo.controller.admin.title.vo.GeoTitleRespVO;
 import cn.iocoder.yudao.module.geo.controller.admin.title.vo.GeoTitleSaveReqVO;
@@ -33,6 +34,13 @@ public class GeoTitleController {
     @PreAuthorize("@ss.hasPermission('geo:title:create')")
     public CommonResult<Long> create(@Valid @RequestBody GeoTitleSaveReqVO createReqVO) {
         return success(service.create(createReqVO));
+    }
+
+    @PostMapping("/import")
+    @Operation(summary = "批量导入 GEO 标题（按行）")
+    @PreAuthorize("@ss.hasPermission('geo:title:create')")
+    public CommonResult<Integer> importLines(@Valid @RequestBody GeoTitleImportReqVO importReqVO) {
+        return success(service.importLines(importReqVO));
     }
 
     @PutMapping("/update")

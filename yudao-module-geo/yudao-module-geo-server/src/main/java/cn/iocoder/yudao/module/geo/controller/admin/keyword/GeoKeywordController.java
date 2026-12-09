@@ -3,6 +3,7 @@ package cn.iocoder.yudao.module.geo.controller.admin.keyword;
 import cn.iocoder.yudao.framework.common.pojo.CommonResult;
 import cn.iocoder.yudao.framework.common.pojo.PageResult;
 import cn.iocoder.yudao.framework.common.util.object.BeanUtils;
+import cn.iocoder.yudao.module.geo.controller.admin.keyword.vo.GeoKeywordImportReqVO;
 import cn.iocoder.yudao.module.geo.controller.admin.keyword.vo.GeoKeywordPageReqVO;
 import cn.iocoder.yudao.module.geo.controller.admin.keyword.vo.GeoKeywordRespVO;
 import cn.iocoder.yudao.module.geo.controller.admin.keyword.vo.GeoKeywordSaveReqVO;
@@ -33,6 +34,13 @@ public class GeoKeywordController {
     @PreAuthorize("@ss.hasPermission('geo:keyword:create')")
     public CommonResult<Long> create(@Valid @RequestBody GeoKeywordSaveReqVO createReqVO) {
         return success(service.create(createReqVO));
+    }
+
+    @PostMapping("/import")
+    @Operation(summary = "批量导入 GEO 关键词（按行）")
+    @PreAuthorize("@ss.hasPermission('geo:keyword:create')")
+    public CommonResult<Integer> importLines(@Valid @RequestBody GeoKeywordImportReqVO importReqVO) {
+        return success(service.importLines(importReqVO));
     }
 
     @PutMapping("/update")
