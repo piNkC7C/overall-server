@@ -2038,6 +2038,8 @@ public final class ErrorCodeI18n {
         ZH.put(1072003040, "作者不存在。");
         ZH.put(1072003050, "企业知识项目不存在。");
         ZH.put(1072003051, "草稿内容为空。");
+        ZH.put(1072003060, "AI 生成标题算法服务未配置。");
+        ZH.put(1072003061, "调用 AI 生成标题算法服务失败。");
     }
 
     private ErrorCodeI18n() {

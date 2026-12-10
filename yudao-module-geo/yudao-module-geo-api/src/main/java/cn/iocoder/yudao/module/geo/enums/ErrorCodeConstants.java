@@ -32,4 +32,7 @@ public interface ErrorCodeConstants {
     ErrorCode ENTERPRISE_KNOWLEDGE_NOT_EXISTS = new ErrorCode(1_072_003_050, "Enterprise knowledge project was not found.");
     ErrorCode ENTERPRISE_KNOWLEDGE_EMPTY = new ErrorCode(1_072_003_051, "Draft content is empty.");
 
+    ErrorCode AI_TITLE_ALGORITHM_NOT_CONFIGURED = new ErrorCode(1_072_003_060, "AI title generation algorithm service is not configured.");
+    ErrorCode AI_TITLE_ALGORITHM_CALL_FAILED = new ErrorCode(1_072_003_061, "Failed to call AI title generation algorithm service.");
+
 }

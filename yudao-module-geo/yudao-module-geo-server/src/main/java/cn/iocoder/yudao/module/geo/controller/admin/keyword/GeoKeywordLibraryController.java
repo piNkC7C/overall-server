@@ -2,6 +2,11 @@ package cn.iocoder.yudao.module.geo.controller.admin.keyword;
 
 import cn.iocoder.yudao.framework.common.pojo.CommonResult;
 import cn.iocoder.yudao.framework.common.pojo.PageResult;
+import cn.iocoder.yudao.module.geo.controller.admin.keyword.vo.GeoAiTitleConfirmReqVO;
+import cn.iocoder.yudao.module.geo.controller.admin.keyword.vo.GeoAiTitleConfirmRespVO;
+import cn.iocoder.yudao.module.geo.controller.admin.keyword.vo.GeoAiTitlePreviewReqVO;
+import cn.iocoder.yudao.module.geo.controller.admin.keyword.vo.GeoAiTitlePreviewRespVO;
+import cn.iocoder.yudao.module.geo.controller.admin.keyword.vo.GeoAiTitleQuestionOptionRespVO;
 import cn.iocoder.yudao.module.geo.controller.admin.keyword.vo.GeoKeywordLibraryPageReqVO;
 import cn.iocoder.yudao.module.geo.controller.admin.keyword.vo.GeoKeywordLibraryRespVO;
 import cn.iocoder.yudao.module.geo.controller.admin.keyword.vo.GeoKeywordLibrarySaveReqVO;
@@ -16,6 +21,7 @@ import cn.iocoder.yudao.module.geo.controller.admin.keyword.vo.GeoQuestionPhrase
 import cn.iocoder.yudao.module.geo.controller.admin.keyword.vo.GeoQuestionPhraseSaveReqVO;
 import cn.iocoder.yudao.module.geo.controller.admin.keyword.vo.GeoQuestionTemplateRespVO;
 import cn.iocoder.yudao.module.geo.controller.admin.keyword.vo.GeoQuestionTemplateSaveReqVO;
+import cn.iocoder.yudao.module.geo.service.keyword.GeoAiTitleService;
 import cn.iocoder.yudao.module.geo.service.keyword.GeoKeywordLibraryService;
 import cn.iocoder.yudao.module.geo.service.keyword.GeoProjectQuestionService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -41,6 +47,8 @@ public class GeoKeywordLibraryController {
     private GeoKeywordLibraryService service;
     @Resource
     private GeoProjectQuestionService projectQuestionService;
+    @Resource
+    private GeoAiTitleService aiTitleService;
 
     @PostMapping("/create")
     @Operation(summary = "创建GEO 关键词库")
@@ -192,6 +200,31 @@ public class GeoKeywordLibraryController {
     public CommonResult<GeoProjectQuestionConfirmRespVO> confirmQuestions(
             @Valid @RequestBody GeoProjectQuestionConfirmReqVO reqVO) {
         return success(projectQuestionService.confirm(reqVO));
+    }
+
+    @GetMapping("/ai-title-question-options")
+    @Operation(summary = "获得 AI 生成标题可选关联的来源问题列表")
+    @Parameter(name = "libraryId", description = "源关键词库编号")
+    @PreAuthorize("@ss.hasPermission('geo:material:query')")
+    public CommonResult<List<GeoAiTitleQuestionOptionRespVO>> getAiTitleQuestionOptions(
+            @RequestParam(value = "libraryId", required = false) Long libraryId) {
+        return success(aiTitleService.getQuestionOptions(libraryId));
+    }
+
+    @PostMapping("/preview-ai-titles")
+    @Operation(summary = "调用算法预览 AI 生成标题（不写库）")
+    @PreAuthorize("@ss.hasPermission('geo:keyword:update')")
+    public CommonResult<GeoAiTitlePreviewRespVO> previewAiTitles(
+            @Valid @RequestBody GeoAiTitlePreviewReqVO reqVO) {
+        return success(aiTitleService.preview(reqVO));
+    }
+
+    @PostMapping("/confirm-ai-titles")
+    @Operation(summary = "确认将 AI 生成标题写入新标题库或追加到已有标题库")
+    @PreAuthorize("@ss.hasPermission('geo:title:create')")
+    public CommonResult<GeoAiTitleConfirmRespVO> confirmAiTitles(
+            @Valid @RequestBody GeoAiTitleConfirmReqVO reqVO) {
+        return success(aiTitleService.confirm(reqVO));
     }
 
 }
