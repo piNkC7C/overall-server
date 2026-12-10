@@ -10,11 +10,16 @@ import cn.iocoder.yudao.framework.security.core.util.SecurityFrameworkUtils;
 import cn.iocoder.yudao.framework.tenant.core.context.TenantContextHolder;
 import cn.iocoder.yudao.module.geo.controller.admin.enterpriseknowledge.vo.*;
 import cn.iocoder.yudao.module.geo.dal.dataobject.enterpriseknowledge.GeoEnterpriseKnowledgeDO;
+import cn.iocoder.yudao.module.geo.dal.dataobject.enterpriseknowledge.GeoEnterpriseKnowledgeRevisionDO;
+import cn.iocoder.yudao.module.geo.dal.dataobject.enterpriseknowledge.GeoEnterpriseKnowledgeSourceDO;
 import cn.iocoder.yudao.module.geo.dal.dataobject.knowledge.GeoKnowledgeBaseDO;
 import cn.iocoder.yudao.module.geo.dal.mysql.enterpriseknowledge.GeoEnterpriseKnowledgeMapper;
+import cn.iocoder.yudao.module.geo.dal.mysql.enterpriseknowledge.GeoEnterpriseKnowledgeRevisionMapper;
+import cn.iocoder.yudao.module.geo.dal.mysql.enterpriseknowledge.GeoEnterpriseKnowledgeSourceMapper;
 import cn.iocoder.yudao.module.geo.dal.mysql.knowledge.GeoKnowledgeBaseMapper;
 import cn.iocoder.yudao.module.geo.service.enterpriseknowledge.algorithm.GeoEnterpriseKnowledgeAlgorithmClient;
 import cn.iocoder.yudao.module.geo.service.knowledge.GeoKnowledgeBaseService;
+import cn.iocoder.yudao.module.infra.api.file.FileApi;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -44,11 +49,17 @@ public class GeoEnterpriseKnowledgeServiceImpl implements GeoEnterpriseKnowledge
     @Resource
     private GeoEnterpriseKnowledgeMapper mapper;
     @Resource
+    private GeoEnterpriseKnowledgeSourceMapper sourceMapper;
+    @Resource
+    private GeoEnterpriseKnowledgeRevisionMapper revisionMapper;
+    @Resource
     private GeoKnowledgeBaseMapper knowledgeBaseMapper;
     @Resource
     private GeoKnowledgeBaseService knowledgeBaseService;
     @Resource
     private GeoEnterpriseKnowledgeAlgorithmClient algorithmClient;
+    @Resource
+    private FileApi fileApi;
 
     @Override
     public Long create(GeoEnterpriseKnowledgeSaveReqVO createReqVO) {
@@ -77,15 +88,14 @@ public class GeoEnterpriseKnowledgeServiceImpl implements GeoEnterpriseKnowledge
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public void delete(Long id) {
-        GeoEnterpriseKnowledgeDO project = validateExists(id);
-        if (project.getAlgorithmProjectId() != null) {
-            try {
-                algorithmClient.deleteProject(project.getAlgorithmProjectId(), currentContext());
-            } catch (Exception ex) {
-                log.warn("[GeoEnterpriseKnowledgeService][delete] remote delete failed id={} algoId={} err={}",
-                        id, project.getAlgorithmProjectId(), ex.getMessage());
-            }
+        validateExists(id);
+        if (sourceMapper != null) {
+            sourceMapper.deleteByProjectId(id);
+        }
+        if (revisionMapper != null) {
+            revisionMapper.deleteByProjectId(id);
         }
         mapper.deleteById(id);
     }
@@ -190,6 +200,30 @@ public class GeoEnterpriseKnowledgeServiceImpl implements GeoEnterpriseKnowledge
         entity.setRevisionsCount(StrUtil.isNotBlank(entity.getDraftContent()) ? 1 : 0);
         entity.setErrorMessage(StrUtil.nullToEmpty(JsonUtils.getText(created, "error_message")));
         mapper.insert(entity);
+
+        // 本地持久化来源列表，后续详情读取不再依赖算法侧
+        if (sourceMapper != null) {
+            if (StrUtil.isNotBlank(content)) {
+                GeoEnterpriseKnowledgeSourceDO src = new GeoEnterpriseKnowledgeSourceDO();
+                src.setProjectId(entity.getId());
+                src.setOriginalName("Manual input");
+                src.setFileType("text");
+                src.setContent(content);
+                src.setCharacterCount(content.length());
+                sourceMapper.insert(src);
+            }
+            for (GeoEnterpriseKnowledgeAlgorithmClient.UploadedBinary bin : binaries) {
+                GeoEnterpriseKnowledgeSourceDO src = new GeoEnterpriseKnowledgeSourceDO();
+                src.setProjectId(entity.getId());
+                src.setOriginalName(StrUtil.maxLength(StrUtil.blankToDefault(bin.filename(), "upload"), 255));
+                src.setFileType(detectSourceFileType(bin.filename()));
+                String textPreview = isTextLikeFilename(bin.filename())
+                        ? new String(bin.bytes(), java.nio.charset.StandardCharsets.UTF_8) : "";
+                src.setContent(textPreview);
+                src.setCharacterCount(textPreview.length());
+                sourceMapper.insert(src);
+            }
+        }
         return entity.getId();
     }
 
@@ -198,47 +232,95 @@ public class GeoEnterpriseKnowledgeServiceImpl implements GeoEnterpriseKnowledge
         GeoEnterpriseKnowledgeDO project = validateExists(id);
         GeoEnterpriseKnowledgeDetailRespVO resp = new GeoEnterpriseKnowledgeDetailRespVO();
 
-        if (project.getAlgorithmProjectId() != null) {
+        // 仅在 AI 异步生成初稿阶段或本地尚未落库初稿时，从算法拉取一次生成结果并持久化到我方 MySQL
+        boolean needsInitialPull = project.getAlgorithmProjectId() != null
+                && (StrUtil.isBlank(project.getDraftContent())
+                || "queued".equals(project.getStatus())
+                || "processing".equals(project.getStatus()));
+        if (needsInitialPull) {
             try {
                 JsonNode remote = algorithmClient.getProject(project.getAlgorithmProjectId(), currentContext());
                 JsonNode remoteProject = remote.hasNonNull("project") ? remote.get("project") : remote;
-                List<GeoEnterpriseKnowledgeDetailRespVO.SourceVO> sources = parseSources(remote.get("sources"));
-                List<GeoEnterpriseKnowledgeDetailRespVO.RevisionVO> revisions = parseRevisions(remote.get("revisions"));
+                List<GeoEnterpriseKnowledgeDetailRespVO.SourceVO> remoteSources = parseSources(remote.get("sources"));
                 List<GeoEnterpriseKnowledgeDetailRespVO.ValidationItemVO> validations =
                         parseValidationItems(remoteProject.get("validation_json"));
 
-                // 同步算法最新状态到本地表
                 project.setStatus(StrUtil.blankToDefault(JsonUtils.getText(remoteProject, "status"), project.getStatus()));
                 String remoteDraft = JsonUtils.getText(remoteProject, "draft_content");
-                if (remoteDraft != null) {
+                boolean justPulledDraft = StrUtil.isBlank(project.getDraftContent()) && StrUtil.isNotBlank(remoteDraft);
+                if (justPulledDraft) {
                     project.setDraftContent(rewriteUploadsToProxy(remoteDraft));
                 }
                 if (remoteProject.has("structured_json") && !remoteProject.get("structured_json").isNull()) {
                     project.setStructuredJson(nodeToJson(remoteProject.get("structured_json")));
                 }
-                if (remoteProject.has("validation_json") && !remoteProject.get("validation_json").isNull()) {
-                    project.setValidationJson(nodeToJson(remoteProject.get("validation_json")));
+                if (!validations.isEmpty()) {
+                    project.setValidationJson(JsonUtils.toJsonString(validations));
                 }
-                project.setSourcesCount(sources.size());
-                project.setRevisionsCount(revisions.size());
                 project.setErrorMessage(StrUtil.nullToEmpty(JsonUtils.getText(remoteProject, "error_message")));
-                mapper.updateById(project);
 
-                resp.setSources(sources);
-                resp.setRevisions(revisions);
-                resp.setValidationItems(validations);
+                // 持久化原始资料到本地表（仅首次为空时写入）
+                if (sourceMapper != null && !remoteSources.isEmpty()
+                        && sourceMapper.selectListByProjectId(id).isEmpty()) {
+                    for (GeoEnterpriseKnowledgeDetailRespVO.SourceVO s : remoteSources) {
+                        GeoEnterpriseKnowledgeSourceDO srcDo = new GeoEnterpriseKnowledgeSourceDO();
+                        srcDo.setProjectId(id);
+                        srcDo.setOriginalName(StrUtil.blankToDefault(s.getOriginalName(), "source"));
+                        srcDo.setFileType(StrUtil.blankToDefault(s.getFileType(), "text"));
+                        srcDo.setContent(StrUtil.nullToEmpty(s.getContent()));
+                        srcDo.setCharacterCount(srcDo.getContent().length());
+                        sourceMapper.insert(srcDo);
+                    }
+                    project.setSourcesCount(remoteSources.size());
+                }
+
+                // 首次拉到 AI 初稿时，写入一条本地初始修订记录
+                if (justPulledDraft && revisionMapper != null
+                        && revisionMapper.selectListByProjectId(id).isEmpty()) {
+                    GeoEnterpriseKnowledgeRevisionDO revDo = new GeoEnterpriseKnowledgeRevisionDO();
+                    revDo.setProjectId(id);
+                    revDo.setSource("ai_generate");
+                    revDo.setSummary("AI generated initial draft");
+                    revDo.setContent(project.getDraftContent());
+                    revisionMapper.insert(revDo);
+                    project.setRevisionsCount(1);
+                }
+
+                mapper.updateById(project);
                 resp.setProgress(parseProgress(remoteProject.get("structured_json"), project));
             } catch (Exception ex) {
                 log.warn("[GeoEnterpriseKnowledgeService][getDetail] remote sync failed id={} algoId={} err={}",
                         id, project.getAlgorithmProjectId(), ex.getMessage());
-                resp.setValidationItems(parseValidationItemsFromJson(project.getValidationJson()));
                 resp.setProgress(parseProgressFromJson(project.getStructuredJson(), project));
             }
         } else {
-            resp.setValidationItems(parseValidationItemsFromJson(project.getValidationJson()));
             resp.setProgress(parseProgressFromJson(project.getStructuredJson(), project));
         }
 
+        // 所有展示数据均从本地 MySQL 读取
+        List<GeoEnterpriseKnowledgeDetailRespVO.SourceVO> localSources = sourceMapper == null ? List.of() :
+                sourceMapper.selectListByProjectId(id).stream().map(s -> {
+                    GeoEnterpriseKnowledgeDetailRespVO.SourceVO vo = new GeoEnterpriseKnowledgeDetailRespVO.SourceVO();
+                    vo.setId(s.getId());
+                    vo.setOriginalName(s.getOriginalName());
+                    vo.setFileType(s.getFileType());
+                    vo.setCharacterCount(safeInt(s.getCharacterCount()));
+                    vo.setContent(s.getContent());
+                    return vo;
+                }).toList();
+        List<GeoEnterpriseKnowledgeDetailRespVO.RevisionVO> localRevisions = revisionMapper == null ? List.of() :
+                revisionMapper.selectListByProjectId(id).stream().map(r -> {
+                    GeoEnterpriseKnowledgeDetailRespVO.RevisionVO vo = new GeoEnterpriseKnowledgeDetailRespVO.RevisionVO();
+                    vo.setId(r.getId());
+                    vo.setSource(r.getSource());
+                    vo.setSummary(r.getSummary());
+                    vo.setCreatedAt(r.getCreateTime() != null ? r.getCreateTime().format(TIME_FMT) : "");
+                    return vo;
+                }).toList();
+
+        resp.setSources(localSources);
+        resp.setRevisions(localRevisions);
+        resp.setValidationItems(parseValidationItemsFromJson(project.getValidationJson()));
         resp.setProject(BeanUtils.toBean(project, GeoEnterpriseKnowledgeRespVO.class));
         resp.setDraftReady(StrUtil.isNotBlank(project.getDraftContent()));
         return resp;
@@ -292,49 +374,41 @@ public class GeoEnterpriseKnowledgeServiceImpl implements GeoEnterpriseKnowledge
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public GeoEnterpriseKnowledgeAutosaveRespVO autosave(GeoEnterpriseKnowledgeDraftReqVO reqVO) {
         GeoEnterpriseKnowledgeDO project = validateExists(reqVO.getId());
-        String content = reqVO.getContent();
-        GeoEnterpriseKnowledgeAutosaveRespVO resp = new GeoEnterpriseKnowledgeAutosaveRespVO();
+        String content = StrUtil.nullToEmpty(reqVO.getContent());
+        List<GeoEnterpriseKnowledgeDetailRespVO.ValidationItemVO> items = runLocalValidation(content);
 
-        if (project.getAlgorithmProjectId() != null) {
-            JsonNode remote = algorithmClient.autosave(project.getAlgorithmProjectId(), content, currentContext());
-            List<GeoEnterpriseKnowledgeDetailRespVO.ValidationItemVO> items =
-                    parseValidationItems(remote.get("validation_items"));
-            project.setDraftContent(content);
-            project.setValidationJson(JsonUtils.toJsonString(items));
-            if ("published".equals(project.getStatus())) {
-                project.setStatus("reviewing");
-            }
-            mapper.updateById(project);
-
-            resp.setSavedAt(StrUtil.blankToDefault(JsonUtils.getText(remote, "saved_at"),
-                    LocalDateTime.now().format(TIME_FMT)));
-            resp.setValidationItems(items);
-            resp.setValidationCount(items.size());
-            return resp;
+        if (revisionMapper != null) {
+            GeoEnterpriseKnowledgeRevisionDO rev = new GeoEnterpriseKnowledgeRevisionDO();
+            rev.setProjectId(project.getId());
+            rev.setSource("manual");
+            rev.setSummary("编辑器自动保存修订");
+            rev.setContent(content);
+            revisionMapper.insert(rev);
+            project.setRevisionsCount(safeInt(project.getRevisionsCount()) + 1);
         }
 
         project.setDraftContent(content);
+        project.setValidationJson(JsonUtils.toJsonString(items));
         if ("published".equals(project.getStatus())) {
             project.setStatus("reviewing");
         }
         mapper.updateById(project);
+
+        GeoEnterpriseKnowledgeAutosaveRespVO resp = new GeoEnterpriseKnowledgeAutosaveRespVO();
         resp.setSavedAt(LocalDateTime.now().format(TIME_FMT));
-        resp.setValidationItems(List.of());
-        resp.setValidationCount(0);
+        resp.setValidationItems(items);
+        resp.setValidationCount(items.size());
         return resp;
     }
 
     @Override
     public GeoEnterpriseKnowledgeValidateRespVO validateDraft(GeoEnterpriseKnowledgeDraftReqVO reqVO) {
         GeoEnterpriseKnowledgeDO project = validateExists(reqVO.getId());
-        String content = reqVO.getContent();
-        List<GeoEnterpriseKnowledgeDetailRespVO.ValidationItemVO> items = List.of();
-        if (project.getAlgorithmProjectId() != null) {
-            JsonNode remote = algorithmClient.validateDraft(project.getAlgorithmProjectId(), content, currentContext());
-            items = parseValidationItems(remote.get("validation_items"));
-        }
+        String content = StrUtil.nullToEmpty(reqVO.getContent());
+        List<GeoEnterpriseKnowledgeDetailRespVO.ValidationItemVO> items = runLocalValidation(content);
         project.setDraftContent(content);
         project.setValidationJson(JsonUtils.toJsonString(items));
         mapper.updateById(project);
@@ -347,12 +421,9 @@ public class GeoEnterpriseKnowledgeServiceImpl implements GeoEnterpriseKnowledge
 
     @Override
     public GeoEnterpriseKnowledgeImageUploadRespVO uploadEditorImage(Long id, MultipartFile image, String alt) {
-        GeoEnterpriseKnowledgeDO project = validateExists(id);
+        validateExists(id);
         if (image == null || image.isEmpty()) {
             throw exception(ENTERPRISE_KNOWLEDGE_IMAGE_REQUIRED);
-        }
-        if (project.getAlgorithmProjectId() == null) {
-            throw exception(ENTERPRISE_KNOWLEDGE_ALGORITHM_CALL_FAILED);
         }
         byte[] bytes;
         try {
@@ -360,41 +431,77 @@ public class GeoEnterpriseKnowledgeServiceImpl implements GeoEnterpriseKnowledge
         } catch (IOException ex) {
             throw exception(ENTERPRISE_KNOWLEDGE_ALGORITHM_CALL_FAILED);
         }
-        GeoEnterpriseKnowledgeAlgorithmClient.UploadedBinary binary =
-                new GeoEnterpriseKnowledgeAlgorithmClient.UploadedBinary(
-                        StrUtil.blankToDefault(image.getOriginalFilename(), "image.png"),
-                        StrUtil.blankToDefault(image.getContentType(), "image/png"),
-                        bytes);
-        JsonNode remote = algorithmClient.uploadEditorImage(
-                project.getAlgorithmProjectId(), binary, alt, currentContext());
-        JsonNode img = remote.hasNonNull("image") ? remote.get("image") : remote;
-
-        String rawUrl = StrUtil.nullToEmpty(JsonUtils.getText(img, "url"));
-        String storagePath = StrUtil.nullToEmpty(JsonUtils.getText(img, "storage_path"));
-        String resolvedUrl = toProxyImageUrl(rawUrl, storagePath);
-        String resolvedAlt = StrUtil.blankToDefault(JsonUtils.getText(img, "alt"),
-                StrUtil.blankToDefault(alt, "image"));
+        String originalName = StrUtil.blankToDefault(image.getOriginalFilename(), "image.png");
+        String contentType = StrUtil.blankToDefault(image.getContentType(), "image/png");
+        String url = fileApi.createFile(bytes, originalName, "geo/enterprise-knowledge", contentType);
+        String resolvedAlt = StrUtil.blankToDefault(alt, originalName);
         String safeAlt = resolvedAlt.replace("]", "\\]").replace("\r", " ").replace("\n", " ");
 
         GeoEnterpriseKnowledgeImageUploadRespVO resp = new GeoEnterpriseKnowledgeImageUploadRespVO();
-        resp.setUrl(resolvedUrl);
-        resp.setStoragePath(storagePath);
-        resp.setOriginalName(StrUtil.nullToEmpty(JsonUtils.getText(img, "original_name")));
+        resp.setUrl(url);
+        resp.setStoragePath(url);
+        resp.setOriginalName(originalName);
         resp.setAlt(resolvedAlt);
-        resp.setMarkdown("![" + safeAlt + "](" + resolvedUrl + ")");
-        resp.setWidth(img.hasNonNull("width") ? img.get("width").asInt() : 0);
-        resp.setHeight(img.hasNonNull("height") ? img.get("height").asInt() : 0);
-        resp.setFileSize(img.hasNonNull("file_size") ? img.get("file_size").asLong() : image.getSize());
+        resp.setMarkdown("![" + safeAlt + "](" + url + ")");
+        resp.setWidth(0);
+        resp.setHeight(0);
+        resp.setFileSize(image.getSize());
         return resp;
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public GeoEnterpriseKnowledgeDetailRespVO restoreRevision(GeoEnterpriseKnowledgeRestoreReqVO reqVO) {
         GeoEnterpriseKnowledgeDO project = validateExists(reqVO.getId());
-        if (project.getAlgorithmProjectId() != null) {
-            algorithmClient.restoreRevision(project.getAlgorithmProjectId(), reqVO.getRevisionId(), currentContext());
+        if (revisionMapper != null && reqVO.getRevisionId() != null) {
+            GeoEnterpriseKnowledgeRevisionDO target = revisionMapper.selectById(reqVO.getRevisionId());
+            if (target != null && project.getId().equals(target.getProjectId())) {
+                String restoredContent = StrUtil.nullToEmpty(target.getContent());
+                project.setDraftContent(restoredContent);
+                if ("published".equals(project.getStatus())) {
+                    project.setStatus("reviewing");
+                }
+                GeoEnterpriseKnowledgeRevisionDO newRev = new GeoEnterpriseKnowledgeRevisionDO();
+                newRev.setProjectId(project.getId());
+                newRev.setSource("restore");
+                newRev.setSummary("Restored from revision #" + target.getId());
+                newRev.setContent(restoredContent);
+                revisionMapper.insert(newRev);
+                project.setRevisionsCount(safeInt(project.getRevisionsCount()) + 1);
+                project.setValidationJson(JsonUtils.toJsonString(runLocalValidation(restoredContent)));
+                mapper.updateById(project);
+            }
         }
         return getDetail(reqVO.getId());
+    }
+
+    /** 本地结构与合规快速校验（不依赖算法服务） */
+    private static List<GeoEnterpriseKnowledgeDetailRespVO.ValidationItemVO> runLocalValidation(String content) {
+        List<GeoEnterpriseKnowledgeDetailRespVO.ValidationItemVO> items = new ArrayList<>();
+        String text = StrUtil.nullToEmpty(content).trim();
+        if (text.isEmpty()) {
+            GeoEnterpriseKnowledgeDetailRespVO.ValidationItemVO item = new GeoEnterpriseKnowledgeDetailRespVO.ValidationItemVO();
+            item.setLevel("danger");
+            item.setSection("Overall");
+            item.setMessage("Draft content is empty.");
+            items.add(item);
+            return items;
+        }
+        if (!text.contains("#")) {
+            GeoEnterpriseKnowledgeDetailRespVO.ValidationItemVO item = new GeoEnterpriseKnowledgeDetailRespVO.ValidationItemVO();
+            item.setLevel("warning");
+            item.setSection("Structure");
+            item.setMessage("Add Markdown headings (# / ##) to improve structured chunking.");
+            items.add(item);
+        }
+        if (text.contains("TODO") || text.contains("TBD") || text.contains("待补充") || text.contains("待确认")) {
+            GeoEnterpriseKnowledgeDetailRespVO.ValidationItemVO item = new GeoEnterpriseKnowledgeDetailRespVO.ValidationItemVO();
+            item.setLevel("warning");
+            item.setSection("Completeness");
+            item.setMessage("Found unfinished placeholders (TODO / TBD / 待补充 / 待确认).");
+            items.add(item);
+        }
+        return items;
     }
 
     @Override
@@ -416,23 +523,18 @@ public class GeoEnterpriseKnowledgeServiceImpl implements GeoEnterpriseKnowledge
             throw exception(ENTERPRISE_KNOWLEDGE_EMPTY);
         }
 
-        String chunkError = "";
-        if (project.getAlgorithmProjectId() != null) {
-            JsonNode remote = algorithmClient.publish(project.getAlgorithmProjectId(), content, currentContext());
-            chunkError = StrUtil.nullToEmpty(JsonUtils.getText(remote, "chunk_error"));
-        }
-
-        // 同步写入或更新本地正式知识库 + 切片
+        // 直接写入或更新本地正式知识库 + 本地切片（发布不依赖算法）
         GeoKnowledgeBaseDO kb = project.getPublishedKnowledgeBaseId() != null
                 ? knowledgeBaseMapper.selectById(project.getPublishedKnowledgeBaseId())
                 : null;
         int charCount = content.length();
-        int wordCount = content.trim().isEmpty() ? 0 : content.trim().split("\\s+").length;
+        int wordCount = content.replaceAll("<[^>]+>", "").trim().length();
         if (kb == null) {
             kb = new GeoKnowledgeBaseDO();
             kb.setName(project.getName());
             kb.setDescription(StrUtil.nullToEmpty(project.getDescription()));
             kb.setContent(content);
+            kb.setFileType("markdown");
             kb.setSourceName(project.getName());
             kb.setSourceType("enterprise_knowledge");
             kb.setReviewStatus("reviewed");
@@ -459,13 +561,13 @@ public class GeoEnterpriseKnowledgeServiceImpl implements GeoEnterpriseKnowledge
         project.setDraftContent(content);
         project.setStatus("published");
         project.setPublishedKnowledgeBaseId(kb.getId());
-        project.setErrorMessage(chunkError);
+        project.setErrorMessage("");
         mapper.updateById(project);
 
         GeoEnterpriseKnowledgePublishRespVO resp = new GeoEnterpriseKnowledgePublishRespVO();
         resp.setKnowledgeBaseId(kb.getId());
         resp.setChunkCount(localChunkCount);
-        resp.setChunkError(chunkError);
+        resp.setChunkError("");
         return resp;
     }
 
@@ -631,6 +733,28 @@ public class GeoEnterpriseKnowledgeServiceImpl implements GeoEnterpriseKnowledge
         } catch (RuntimeException ex) {
             return parseProgressNode(null, project);
         }
+    }
+
+    private static String detectSourceFileType(String filename) {
+        String lower = StrUtil.nullToEmpty(filename).toLowerCase();
+        if (lower.endsWith(".md") || lower.endsWith(".markdown")) {
+            return "markdown";
+        }
+        if (lower.endsWith(".pdf")) {
+            return "pdf";
+        }
+        if (lower.endsWith(".docx") || lower.endsWith(".doc")) {
+            return "docx";
+        }
+        if (lower.endsWith(".png") || lower.endsWith(".jpg") || lower.endsWith(".jpeg") || lower.endsWith(".webp")) {
+            return "image";
+        }
+        return "text";
+    }
+
+    private static boolean isTextLikeFilename(String filename) {
+        String lower = StrUtil.nullToEmpty(filename).toLowerCase();
+        return lower.endsWith(".txt") || lower.endsWith(".md") || lower.endsWith(".markdown");
     }
 
     private static GeoEnterpriseKnowledgeDetailRespVO.ProgressVO parseProgressNode(JsonNode progressNode,

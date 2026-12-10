@@ -27,7 +27,6 @@ public interface GeoKnowledgeChunkMapper extends BaseMapperX<GeoKnowledgeChunkDO
 
     default Long selectVectorizedCount() {
         return selectCount(new LambdaQueryWrapperX<GeoKnowledgeChunkDO>()
-                .isNotNull(GeoKnowledgeChunkDO::getEmbeddingModelId)
                 .gt(GeoKnowledgeChunkDO::getEmbeddingDimensions, 0));
     }
 

@@ -1,23 +1,42 @@
 package cn.iocoder.yudao.module.geo.service.knowledge;
 
 import cn.iocoder.yudao.framework.common.pojo.PageResult;
-import cn.iocoder.yudao.module.geo.controller.admin.knowledge.vo.GeoKnowledgeBasePageReqVO;
-import cn.iocoder.yudao.module.geo.controller.admin.knowledge.vo.GeoKnowledgeBaseSaveReqVO;
+import cn.iocoder.yudao.module.geo.controller.admin.keyword.vo.GeoProjectOptionRespVO;
+import cn.iocoder.yudao.module.geo.controller.admin.knowledge.vo.*;
 import cn.iocoder.yudao.module.geo.dal.dataobject.knowledge.GeoKnowledgeBaseDO;
+import jakarta.validation.Valid;
+import org.springframework.web.multipart.MultipartFile;
+
+import java.util.List;
 
 public interface GeoKnowledgeBaseService {
 
-    Long create(GeoKnowledgeBaseSaveReqVO createReqVO);
+    Long create(@Valid GeoKnowledgeBaseSaveReqVO createReqVO);
 
-    void update(GeoKnowledgeBaseSaveReqVO updateReqVO);
+    /** 上传文档（TXT/MD/DOCX/PDF）和/或手动正文创建知识库 */
+    Long uploadCreate(String name, String description, Long aimonitorProjectId,
+                      String content, String importAction, List<MultipartFile> files);
+
+    void update(@Valid GeoKnowledgeBaseSaveReqVO updateReqVO);
 
     void delete(Long id);
 
     GeoKnowledgeBaseDO get(Long id);
 
+    GeoKnowledgeBaseRespVO getResp(Long id);
+
+    GeoKnowledgeBaseDetailRespVO getDetail(Long id);
+
     PageResult<GeoKnowledgeBaseDO> getPage(GeoKnowledgeBasePageReqVO pageReqVO);
 
-    /** 按规则切片；若有 embedding 模型则尽力向量化 */
-    void refreshChunks(Long id);
+    PageResult<GeoKnowledgeBaseRespVO> getRespPage(GeoKnowledgeBasePageReqVO pageReqVO);
+
+    GeoKnowledgeBaseSummaryRespVO getSummary(Long aimonitorProjectId, String name);
+
+    GeoKnowledgeBaseRefreshRespVO refreshChunks(Long id);
+
+    GeoKnowledgeBaseRetrieveRespVO retrieve(@Valid GeoKnowledgeBaseRetrieveReqVO reqVO);
+
+    List<GeoProjectOptionRespVO> getProjectOptions(String keyword);
 
 }

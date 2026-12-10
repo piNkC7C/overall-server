@@ -7,6 +7,8 @@ import cn.iocoder.yudao.module.geo.controller.admin.knowledge.vo.GeoKnowledgeBas
 import cn.iocoder.yudao.module.geo.dal.dataobject.knowledge.GeoKnowledgeBaseDO;
 import org.apache.ibatis.annotations.Mapper;
 
+import java.util.List;
+
 @Mapper
 public interface GeoKnowledgeBaseMapper extends BaseMapperX<GeoKnowledgeBaseDO> {
 
@@ -14,8 +16,14 @@ public interface GeoKnowledgeBaseMapper extends BaseMapperX<GeoKnowledgeBaseDO> 
     default PageResult<GeoKnowledgeBaseDO> selectPage(GeoKnowledgeBasePageReqVO reqVO) {
         return selectPage(reqVO, new LambdaQueryWrapperX<GeoKnowledgeBaseDO>()
                 .likeIfPresent(GeoKnowledgeBaseDO::getName, reqVO.getName())
-                .eqIfPresent(GeoKnowledgeBaseDO::getReviewStatus, reqVO.getReviewStatus())
+                .eqIfPresent(GeoKnowledgeBaseDO::getAimonitorProjectId, reqVO.getAimonitorProjectId())
                 .orderByDesc(GeoKnowledgeBaseDO::getId));
+    }
+
+    default List<GeoKnowledgeBaseDO> selectListForSummary(Long aimonitorProjectId, String name) {
+        return selectList(new LambdaQueryWrapperX<GeoKnowledgeBaseDO>()
+                .likeIfPresent(GeoKnowledgeBaseDO::getName, name)
+                .eqIfPresent(GeoKnowledgeBaseDO::getAimonitorProjectId, aimonitorProjectId));
     }
 
 }

@@ -14,7 +14,8 @@ public class GeoKnowledgeBasePageReqVO extends PageParam {
 
     @Schema(description = "名称")
     private String name;
-    @Schema(description = "审核状态")
-    private String reviewStatus;
+
+    @Schema(description = "关联 AI 监测项目编号")
+    private Long aimonitorProjectId;
 
 }

@@ -255,10 +255,13 @@ CREATE TABLE IF NOT EXISTS `geo_knowledge_base` (
   `name` varchar(255) NOT NULL DEFAULT '',
   `description` varchar(512) NOT NULL DEFAULT '',
   `content` longtext NULL,
+  `file_type` varchar(32) NOT NULL DEFAULT 'markdown' COMMENT 'markdown/word/text',
+  `aimonitor_project_id` bigint NULL DEFAULT NULL COMMENT '关联 AI 监测项目编号',
+  `algorithm_knowledge_base_id` bigint NULL DEFAULT NULL COMMENT 'fz-content 算法知识库编号',
   `source_name` varchar(255) NOT NULL DEFAULT '',
   `source_url` varchar(1024) NOT NULL DEFAULT '',
   `source_type` varchar(64) NOT NULL DEFAULT 'manual',
-  `review_status` varchar(32) NOT NULL DEFAULT 'draft' COMMENT 'draft/reviewed/approved',
+  `review_status` varchar(32) NOT NULL DEFAULT 'reviewed' COMMENT 'reviewed/unreviewed',
   `risk_level` varchar(32) NOT NULL DEFAULT 'low',
   `character_count` int NOT NULL DEFAULT 0,
   `word_count` int NOT NULL DEFAULT 0,
@@ -271,13 +274,18 @@ CREATE TABLE IF NOT EXISTS `geo_knowledge_base` (
   `deleted` bit(1) NOT NULL DEFAULT b'0',
   `tenant_id` bigint NOT NULL DEFAULT 0,
   PRIMARY KEY (`id`),
-  INDEX `idx_geo_kb_tenant` (`tenant_id`, `id`)
+  INDEX `idx_geo_kb_tenant` (`tenant_id`, `id`),
+  INDEX `idx_geo_kb_project` (`tenant_id`, `aimonitor_project_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='GEO knowledge base (tenant shared)';
 
 CREATE TABLE IF NOT EXISTS `geo_knowledge_chunk` (
   `id` bigint NOT NULL AUTO_INCREMENT,
   `knowledge_base_id` bigint NOT NULL,
   `chunk_index` int NOT NULL DEFAULT 0,
+  `chunk_title` varchar(255) NOT NULL DEFAULT '',
+  `section_path` varchar(512) NOT NULL DEFAULT '',
+  `chunk_strategy` varchar(64) NOT NULL DEFAULT 'structured_rule',
+  `token_count` int NOT NULL DEFAULT 0,
   `content` mediumtext NOT NULL,
   `embedding_model_id` bigint NULL DEFAULT NULL,
   `embedding_dimensions` int NOT NULL DEFAULT 0,
@@ -315,6 +323,39 @@ CREATE TABLE IF NOT EXISTS `geo_enterprise_knowledge` (
   PRIMARY KEY (`id`),
   INDEX `idx_geo_ek_tenant` (`tenant_id`, `status`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='GEO material preparation project (tenant shared)';
+
+CREATE TABLE IF NOT EXISTS `geo_enterprise_knowledge_source` (
+  `id` bigint NOT NULL AUTO_INCREMENT,
+  `project_id` bigint NOT NULL,
+  `original_name` varchar(255) NOT NULL DEFAULT '',
+  `file_type` varchar(32) NOT NULL DEFAULT 'text',
+  `character_count` int NOT NULL DEFAULT 0,
+  `content` longtext NULL,
+  `creator` varchar(64) NOT NULL DEFAULT '',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updater` varchar(64) NOT NULL DEFAULT '',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  `deleted` bit(1) NOT NULL DEFAULT b'0',
+  `tenant_id` bigint NOT NULL DEFAULT 0,
+  PRIMARY KEY (`id`),
+  INDEX `idx_geo_ek_source_proj` (`tenant_id`, `project_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='GEO enterprise knowledge source';
+
+CREATE TABLE IF NOT EXISTS `geo_enterprise_knowledge_revision` (
+  `id` bigint NOT NULL AUTO_INCREMENT,
+  `project_id` bigint NOT NULL,
+  `source` varchar(32) NOT NULL DEFAULT 'manual' COMMENT 'ai_generate/manual/restore',
+  `summary` varchar(255) NOT NULL DEFAULT '',
+  `content` longtext NULL,
+  `creator` varchar(64) NOT NULL DEFAULT '',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updater` varchar(64) NOT NULL DEFAULT '',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  `deleted` bit(1) NOT NULL DEFAULT b'0',
+  `tenant_id` bigint NOT NULL DEFAULT 0,
+  PRIMARY KEY (`id`),
+  INDEX `idx_geo_ek_rev_proj` (`tenant_id`, `project_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='GEO enterprise knowledge revision';
 
 -- ========== Image / Author ==========
 CREATE TABLE IF NOT EXISTS `geo_image_library` (

@@ -26,6 +26,12 @@ public interface ErrorCodeConstants {
     ErrorCode TITLE_LIBRARY_NOT_EXISTS = new ErrorCode(1_072_003_010, "Title library was not found.");
     ErrorCode TITLE_NOT_EXISTS = new ErrorCode(1_072_003_011, "Title was not found.");
     ErrorCode KNOWLEDGE_NOT_EXISTS = new ErrorCode(1_072_003_020, "Knowledge base was not found.");
+    ErrorCode KNOWLEDGE_SOURCE_REQUIRED = new ErrorCode(1_072_003_021, "Upload at least one file or enter knowledge content.");
+    ErrorCode KNOWLEDGE_TOO_MANY_FILES = new ErrorCode(1_072_003_022, "You can upload up to 10 files at a time.");
+    ErrorCode KNOWLEDGE_CONTENT_REQUIRED = new ErrorCode(1_072_003_023, "Knowledge content is required.");
+    ErrorCode KNOWLEDGE_ALGORITHM_NOT_CONFIGURED = new ErrorCode(1_072_003_024, "Knowledge base algorithm service is not configured.");
+    ErrorCode KNOWLEDGE_ALGORITHM_CALL_FAILED = new ErrorCode(1_072_003_025, "Failed to call knowledge base algorithm service.");
+    ErrorCode KNOWLEDGE_QUERY_REQUIRED = new ErrorCode(1_072_003_026, "Please enter a retrieval query.");
     ErrorCode IMAGE_LIBRARY_NOT_EXISTS = new ErrorCode(1_072_003_030, "Image library was not found.");
     ErrorCode IMAGE_NOT_EXISTS = new ErrorCode(1_072_003_031, "Image was not found.");
     ErrorCode AUTHOR_NOT_EXISTS = new ErrorCode(1_072_003_040, "Author was not found.");

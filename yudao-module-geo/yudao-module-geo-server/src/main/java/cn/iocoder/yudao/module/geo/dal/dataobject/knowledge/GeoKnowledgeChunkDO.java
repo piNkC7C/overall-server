@@ -18,6 +18,10 @@ public class GeoKnowledgeChunkDO extends TenantBaseDO {
     private Long id;
     private Long knowledgeBaseId;
     private Integer chunkIndex;
+    private String chunkTitle;
+    private String sectionPath;
+    private String chunkStrategy;
+    private Integer tokenCount;
     private String content;
     private Long embeddingModelId;
     private Integer embeddingDimensions;
