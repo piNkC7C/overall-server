@@ -2,10 +2,10 @@ package cn.iocoder.yudao.module.geo.service.image;
 
 import cn.iocoder.yudao.framework.common.pojo.PageResult;
 import cn.iocoder.yudao.module.geo.controller.admin.image.vo.GeoImageLibraryPageReqVO;
+import cn.iocoder.yudao.module.geo.controller.admin.image.vo.GeoImageLibraryRespVO;
 import cn.iocoder.yudao.module.geo.controller.admin.image.vo.GeoImageLibrarySaveReqVO;
+import cn.iocoder.yudao.module.geo.controller.admin.image.vo.GeoImageLibrarySummaryRespVO;
 import cn.iocoder.yudao.module.geo.dal.dataobject.image.GeoImageLibraryDO;
-
-import java.util.List;
 
 public interface GeoImageLibraryService {
 
@@ -17,6 +17,12 @@ public interface GeoImageLibraryService {
 
     GeoImageLibraryDO get(Long id);
 
+    GeoImageLibraryRespVO getResp(Long id);
+
     PageResult<GeoImageLibraryDO> getPage(GeoImageLibraryPageReqVO pageReqVO);
+
+    PageResult<GeoImageLibraryRespVO> getPageResp(GeoImageLibraryPageReqVO pageReqVO);
+
+    GeoImageLibrarySummaryRespVO getSummary();
 
 }

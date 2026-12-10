@@ -1,6 +1,7 @@
 package cn.iocoder.yudao.module.geo.service.urlimport;
 
 import cn.iocoder.yudao.module.geo.controller.admin.urlimport.vo.GeoUrlImportJobSaveReqVO;
+import cn.iocoder.yudao.module.geo.controller.admin.urlimport.vo.GeoUrlImportCommitReqVO;
 import cn.iocoder.yudao.module.geo.dal.dataobject.urlimport.GeoUrlImportJobDO;
 
 import java.util.Map;
@@ -35,6 +36,6 @@ public interface GeoUrlImportProcessingService {
     /**
      * 确认入库到本系统素材库（知识库 / 关键词库 / 标题库）。
      */
-    Map<String, Object> commit(GeoUrlImportJobDO job, Long aimonitorProjectId);
+    Map<String, Object> commit(GeoUrlImportJobDO job, GeoUrlImportCommitReqVO reqVO);
 
 }

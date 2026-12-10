@@ -1,6 +1,7 @@
 package cn.iocoder.yudao.module.geo.service.urlimport;
 
 import cn.iocoder.yudao.framework.common.pojo.PageResult;
+import cn.iocoder.yudao.module.geo.controller.admin.urlimport.vo.GeoUrlImportCommitReqVO;
 import cn.iocoder.yudao.module.geo.controller.admin.urlimport.vo.GeoUrlImportJobPageReqVO;
 import cn.iocoder.yudao.module.geo.controller.admin.urlimport.vo.GeoUrlImportJobRespVO;
 import cn.iocoder.yudao.module.geo.controller.admin.urlimport.vo.GeoUrlImportJobSaveReqVO;
@@ -23,7 +24,7 @@ public interface GeoUrlImportService {
 
     GeoUrlImportStatusRespVO status(Long id);
 
-    Map<String, Object> commit(Long id, Long aimonitorProjectId);
+    Map<String, Object> commit(Long id, GeoUrlImportCommitReqVO reqVO);
 
     void retry(Long id);
 

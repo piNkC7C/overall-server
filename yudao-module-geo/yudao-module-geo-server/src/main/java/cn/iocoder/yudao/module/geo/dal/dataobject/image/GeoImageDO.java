@@ -28,5 +28,9 @@ public class GeoImageDO extends TenantBaseDO {
     private String mimeType;
     /** 大小 */
     private Long fileSize;
+    /** 宽度（px） */
+    private Integer width;
+    /** 高度（px） */
+    private Integer height;
 
 }

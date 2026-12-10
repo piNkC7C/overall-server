@@ -3,9 +3,8 @@ package cn.iocoder.yudao.module.geo.service.author;
 import cn.iocoder.yudao.framework.common.pojo.PageResult;
 import cn.iocoder.yudao.module.geo.controller.admin.author.vo.GeoAuthorPageReqVO;
 import cn.iocoder.yudao.module.geo.controller.admin.author.vo.GeoAuthorSaveReqVO;
+import cn.iocoder.yudao.module.geo.controller.admin.author.vo.GeoAuthorSummaryRespVO;
 import cn.iocoder.yudao.module.geo.dal.dataobject.author.GeoAuthorDO;
-
-import java.util.List;
 
 public interface GeoAuthorService {
 
@@ -18,5 +17,7 @@ public interface GeoAuthorService {
     GeoAuthorDO get(Long id);
 
     PageResult<GeoAuthorDO> getPage(GeoAuthorPageReqVO pageReqVO);
+
+    GeoAuthorSummaryRespVO getSummary();
 
 }

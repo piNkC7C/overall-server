@@ -2,6 +2,7 @@ package cn.iocoder.yudao.module.geo.controller.admin.urlimport;
 
 import cn.iocoder.yudao.framework.common.pojo.CommonResult;
 import cn.iocoder.yudao.framework.common.pojo.PageResult;
+import cn.iocoder.yudao.module.geo.controller.admin.urlimport.vo.GeoUrlImportCommitReqVO;
 import cn.iocoder.yudao.module.geo.controller.admin.urlimport.vo.GeoUrlImportJobPageReqVO;
 import cn.iocoder.yudao.module.geo.controller.admin.urlimport.vo.GeoUrlImportJobRespVO;
 import cn.iocoder.yudao.module.geo.controller.admin.urlimport.vo.GeoUrlImportJobSaveReqVO;
@@ -79,12 +80,17 @@ public class GeoUrlImportController {
     @PostMapping("/commit")
     @Operation(summary = "确认入库")
     @Parameter(name = "id", description = "编号", required = true)
-    @Parameter(name = "aimonitorProjectId", description = "绑定的 AI 监测项目编号（创建关键词库/标题库时生效，可选）")
+    @Parameter(name = "aimonitorProjectId", description = "绑定的 AI 监测项目编号（可选）")
     @PreAuthorize("@ss.hasPermission('geo:url-import:update')")
     public CommonResult<Map<String, Object>> commit(
             @RequestParam("id") Long id,
-            @RequestParam(value = "aimonitorProjectId", required = false) Long aimonitorProjectId) {
-        return success(urlImportService.commit(id, aimonitorProjectId));
+            @RequestParam(value = "aimonitorProjectId", required = false) Long aimonitorProjectId,
+            @RequestBody(required = false) GeoUrlImportCommitReqVO reqVO) {
+        GeoUrlImportCommitReqVO body = reqVO != null ? reqVO : new GeoUrlImportCommitReqVO();
+        if (body.getAimonitorProjectId() == null && aimonitorProjectId != null) {
+            body.setAimonitorProjectId(aimonitorProjectId);
+        }
+        return success(urlImportService.commit(id, body));
     }
 
     @PostMapping("/retry")

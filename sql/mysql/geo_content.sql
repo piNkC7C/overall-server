@@ -380,6 +380,8 @@ CREATE TABLE IF NOT EXISTS `geo_image` (
   `url` varchar(1024) NOT NULL DEFAULT '',
   `mime_type` varchar(128) NOT NULL DEFAULT '',
   `file_size` bigint NOT NULL DEFAULT 0,
+  `width` int NOT NULL DEFAULT 0 COMMENT '图片宽度（px）',
+  `height` int NOT NULL DEFAULT 0 COMMENT '图片高度（px）',
   `creator` varchar(64) NOT NULL DEFAULT '',
   `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `updater` varchar(64) NOT NULL DEFAULT '',
@@ -390,6 +392,18 @@ CREATE TABLE IF NOT EXISTS `geo_image` (
   INDEX `idx_geo_img_lib` (`tenant_id`, `library_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='GEO image item';
 
+-- Idempotent upgrade: add width/height columns on geo_image if missing
+SET @img_width_col_exists := (
+  SELECT COUNT(*) FROM information_schema.COLUMNS
+  WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'geo_image' AND COLUMN_NAME = 'width'
+);
+SET @sql := IF(@img_width_col_exists = 0,
+  'ALTER TABLE `geo_image` ADD COLUMN `width` int NOT NULL DEFAULT 0 COMMENT ''Image width (px)'' AFTER `file_size`, ADD COLUMN `height` int NOT NULL DEFAULT 0 COMMENT ''Image height (px)'' AFTER `width`',
+  'SELECT 1');
+PREPARE stmt FROM @sql;
+EXECUTE stmt;
+DEALLOCATE PREPARE stmt;
+
 CREATE TABLE IF NOT EXISTS `geo_author` (
   `id` bigint NOT NULL AUTO_INCREMENT,
   `name` varchar(128) NOT NULL DEFAULT '',
@@ -397,6 +411,7 @@ CREATE TABLE IF NOT EXISTS `geo_author` (
   `email` varchar(128) NOT NULL DEFAULT '',
   `avatar` varchar(512) NOT NULL DEFAULT '',
   `website` varchar(512) NOT NULL DEFAULT '',
+  `social_links` varchar(1000) NOT NULL DEFAULT '' COMMENT 'Social links',
   `creator` varchar(64) NOT NULL DEFAULT '',
   `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `updater` varchar(64) NOT NULL DEFAULT '',
@@ -406,6 +421,18 @@ CREATE TABLE IF NOT EXISTS `geo_author` (
   PRIMARY KEY (`id`),
   INDEX `idx_geo_author_tenant` (`tenant_id`, `id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='GEO author';
+
+-- Idempotent upgrade: add social_links column on geo_author if missing
+SET @author_social_col_exists := (
+  SELECT COUNT(*) FROM information_schema.COLUMNS
+  WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'geo_author' AND COLUMN_NAME = 'social_links'
+);
+SET @sql := IF(@author_social_col_exists = 0,
+  'ALTER TABLE `geo_author` ADD COLUMN `social_links` varchar(1000) NOT NULL DEFAULT '''' COMMENT ''Social links'' AFTER `website`',
+  'SELECT 1');
+PREPARE stmt FROM @sql;
+EXECUTE stmt;
+DEALLOCATE PREPARE stmt;
 
 -- ========== Button menus (parent: AI Collection 13170 / Asset Management 13146) ==========
 DELETE FROM system_role_menu WHERE menu_id BETWEEN 13200 AND 13239;

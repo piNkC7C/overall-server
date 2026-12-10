@@ -18,6 +18,8 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.List;
+
 import static cn.iocoder.yudao.framework.common.pojo.CommonResult.success;
 
 @Tag(name = "管理后台 - GEO 图片")
@@ -58,6 +60,14 @@ public class GeoImageController {
     public CommonResult<Boolean> delete(@RequestParam("id") Long id) {
         service.delete(id);
         return success(true);
+    }
+
+    @DeleteMapping("/delete-list")
+    @Operation(summary = "批量删除GEO 图片")
+    @Parameter(name = "ids", description = "编号列表", required = true)
+    @PreAuthorize("@ss.hasPermission('geo:image:delete')")
+    public CommonResult<Integer> deleteList(@RequestParam("ids") List<Long> ids) {
+        return success(service.deleteList(ids));
     }
 
     @GetMapping("/get")

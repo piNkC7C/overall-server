@@ -27,5 +27,9 @@ public class GeoImageSaveReqVO {
     private String mimeType;
     @Schema(description = "大小")
     private Long fileSize;
+    @Schema(description = "宽度（px）")
+    private Integer width;
+    @Schema(description = "高度（px）")
+    private Integer height;
 
 }

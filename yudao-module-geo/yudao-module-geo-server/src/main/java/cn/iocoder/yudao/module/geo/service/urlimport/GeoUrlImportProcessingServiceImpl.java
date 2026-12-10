@@ -10,6 +10,7 @@ import cn.iocoder.yudao.framework.security.core.util.SecurityFrameworkUtils;
 import cn.iocoder.yudao.framework.tenant.core.context.TenantContextHolder;
 import cn.iocoder.yudao.framework.tenant.core.util.TenantUtils;
 import cn.iocoder.yudao.module.geo.controller.admin.urlimport.vo.GeoUrlImportJobSaveReqVO;
+import cn.iocoder.yudao.module.geo.controller.admin.urlimport.vo.GeoUrlImportCommitReqVO;
 import cn.iocoder.yudao.module.geo.dal.dataobject.keyword.GeoKeywordDO;
 import cn.iocoder.yudao.module.geo.dal.dataobject.keyword.GeoKeywordLibraryDO;
 import cn.iocoder.yudao.module.geo.dal.dataobject.knowledge.GeoKnowledgeBaseDO;
@@ -24,6 +25,7 @@ import cn.iocoder.yudao.module.geo.dal.mysql.title.GeoTitleLibraryMapper;
 import cn.iocoder.yudao.module.geo.dal.mysql.title.GeoTitleMapper;
 import cn.iocoder.yudao.module.geo.dal.mysql.urlimport.GeoUrlImportJobLogMapper;
 import cn.iocoder.yudao.module.geo.dal.mysql.urlimport.GeoUrlImportJobMapper;
+import cn.iocoder.yudao.module.geo.service.knowledge.GeoKnowledgeBaseService;
 import cn.iocoder.yudao.module.geo.service.urlimport.algorithm.GeoUrlImportAlgorithmClient;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
@@ -64,6 +66,7 @@ public class GeoUrlImportProcessingServiceImpl implements GeoUrlImportProcessing
     @Resource private GeoUrlImportJobLogMapper jobLogMapper;
     @Resource private GeoUrlImportAlgorithmClient algorithmClient;
     @Resource private GeoKnowledgeBaseMapper knowledgeBaseMapper;
+    @Resource private GeoKnowledgeBaseService knowledgeBaseService;
     @Resource private GeoKeywordLibraryMapper keywordLibraryMapper;
     @Resource private GeoKeywordMapper keywordMapper;
     @Resource private GeoTitleLibraryMapper titleLibraryMapper;
@@ -459,7 +462,7 @@ public class GeoUrlImportProcessingServiceImpl implements GeoUrlImportProcessing
 
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public Map<String, Object> commit(GeoUrlImportJobDO job, Long aimonitorProjectId) {
+    public Map<String, Object> commit(GeoUrlImportJobDO job, GeoUrlImportCommitReqVO reqVO) {
         if (StrUtil.isBlank(job.getResultJson())) {
             throw exception(URL_IMPORT_NOT_READY);
         }
@@ -476,19 +479,31 @@ public class GeoUrlImportProcessingServiceImpl implements GeoUrlImportProcessing
                     "titles", 0);
         }
 
+        Long aimonitorProjectId = reqVO != null ? reqVO.getAimonitorProjectId() : null;
+        boolean includeKnowledge = reqVO == null || reqVO.getIncludeKnowledge() == null
+                || Boolean.TRUE.equals(reqVO.getIncludeKnowledge());
+
         List<String> outputs = parseOutputs(job);
         String libraryName = StrUtil.blankToDefault(analysis.getStr("library_name"),
                 StrUtil.blankToDefault(job.getProjectName(), "Imported"));
 
-        String knowledgeName = libraryName;
+        String knowledgeName = "";
         String keywordName = libraryName;
         String titleName = libraryName;
         int keywordCount = 0;
         int titleCount = 0;
         Long keywordLibraryId = null;
 
+        List<String> keywordsToCommit = resolveSelectedStrings(
+                reqVO != null ? reqVO.getSelectedKeywords() : null,
+                analysis.getJSONArray("keywords"));
+        List<String> titlesToCommit = resolveSelectedStrings(
+                reqVO != null ? reqVO.getSelectedTitles() : null,
+                analysis.getJSONArray("titles"));
+
         try {
-            if (outputs.contains("knowledge") && StrUtil.isNotBlank(analysis.getStr("knowledge_markdown"))) {
+            if (includeKnowledge && outputs.contains("knowledge") && StrUtil.isNotBlank(analysis.getStr("knowledge_markdown"))) {
+                knowledgeName = libraryName;
                 GeoKnowledgeBaseDO kb = new GeoKnowledgeBaseDO();
                 kb.setName(knowledgeName);
                 kb.setDescription("");
@@ -505,9 +520,15 @@ public class GeoUrlImportProcessingServiceImpl implements GeoUrlImportProcessing
                 kb.setChunkCount(0);
                 kb.setVectorizedChunkCount(0);
                 knowledgeBaseMapper.insert(kb);
+                try {
+                    knowledgeBaseService.refreshChunks(kb.getId());
+                } catch (Exception chunkEx) {
+                    log.warn("[commit][jobId={} kbId={}] 知识库自动切片失败，已保留知识库记录",
+                            job.getId(), kb.getId(), chunkEx);
+                }
             }
 
-            if (outputs.contains("keywords")) {
+            if (outputs.contains("keywords") && !keywordsToCommit.isEmpty()) {
                 boolean isPasted = "pasted".equals(job.getSourceMode());
                 GeoKeywordLibraryDO lib = new GeoKeywordLibraryDO();
                 lib.setName(keywordName);
@@ -517,25 +538,18 @@ public class GeoUrlImportProcessingServiceImpl implements GeoUrlImportProcessing
                 lib.setKeywordCount(0);
                 keywordLibraryMapper.insert(lib);
                 keywordLibraryId = lib.getId();
-                JSONArray keywords = analysis.getJSONArray("keywords");
-                if (keywords != null) {
-                    for (Object item : keywords) {
-                        String name = String.valueOf(item).trim();
-                        if (name.isEmpty()) {
-                            continue;
-                        }
-                        GeoKeywordDO kw = new GeoKeywordDO();
-                        kw.setLibraryId(lib.getId());
-                        kw.setName(name);
-                        keywordMapper.insert(kw);
-                        keywordCount++;
-                    }
+                for (String name : keywordsToCommit) {
+                    GeoKeywordDO kw = new GeoKeywordDO();
+                    kw.setLibraryId(lib.getId());
+                    kw.setName(name);
+                    keywordMapper.insert(kw);
+                    keywordCount++;
                 }
                 lib.setKeywordCount(keywordCount);
                 keywordLibraryMapper.updateById(lib);
             }
 
-            if (outputs.contains("titles")) {
+            if (outputs.contains("titles") && !titlesToCommit.isEmpty()) {
                 boolean isPasted = "pasted".equals(job.getSourceMode());
                 GeoTitleLibraryDO lib = new GeoTitleLibraryDO();
                 lib.setName(titleName);
@@ -546,20 +560,13 @@ public class GeoUrlImportProcessingServiceImpl implements GeoUrlImportProcessing
                 lib.setKeywordLibraryId(keywordLibraryId);
                 lib.setIsAiGenerated(true);
                 titleLibraryMapper.insert(lib);
-                JSONArray titles = analysis.getJSONArray("titles");
-                if (titles != null) {
-                    for (Object item : titles) {
-                        String title = String.valueOf(item).trim();
-                        if (title.isEmpty()) {
-                            continue;
-                        }
-                        GeoTitleDO row = new GeoTitleDO();
-                        row.setLibraryId(lib.getId());
-                        row.setTitle(title);
-                        row.setIsAiGenerated(true);
-                        titleMapper.insert(row);
-                        titleCount++;
-                    }
+                for (String title : titlesToCommit) {
+                    GeoTitleDO row = new GeoTitleDO();
+                    row.setLibraryId(lib.getId());
+                    row.setTitle(title);
+                    row.setIsAiGenerated(true);
+                    titleMapper.insert(row);
+                    titleCount++;
                 }
                 lib.setTitleCount(titleCount);
                 titleLibraryMapper.updateById(lib);
@@ -581,6 +588,28 @@ public class GeoUrlImportProcessingServiceImpl implements GeoUrlImportProcessing
         summary.put("keywords", keywordCount);
         summary.put("titles", titleCount);
         return summary;
+    }
+
+    private List<String> resolveSelectedStrings(List<String> selected, JSONArray fallback) {
+        java.util.LinkedHashSet<String> dedup = new java.util.LinkedHashSet<>();
+        if (selected != null) {
+            for (String item : selected) {
+                String trimmed = StrUtil.trim(item);
+                if (StrUtil.isNotEmpty(trimmed)) {
+                    dedup.add(trimmed);
+                }
+            }
+            return List.copyOf(dedup);
+        }
+        if (fallback != null) {
+            for (Object item : fallback) {
+                String trimmed = StrUtil.trim(String.valueOf(item));
+                if (StrUtil.isNotEmpty(trimmed)) {
+                    dedup.add(trimmed);
+                }
+            }
+        }
+        return List.copyOf(dedup);
     }
 
     private GeoUrlImportAlgorithmClient.AlgorithmContext buildCurrentContext(String contentLanguage) {

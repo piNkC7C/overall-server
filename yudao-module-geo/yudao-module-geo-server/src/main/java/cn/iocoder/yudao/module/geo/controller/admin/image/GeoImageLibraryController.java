@@ -2,11 +2,10 @@ package cn.iocoder.yudao.module.geo.controller.admin.image;
 
 import cn.iocoder.yudao.framework.common.pojo.CommonResult;
 import cn.iocoder.yudao.framework.common.pojo.PageResult;
-import cn.iocoder.yudao.framework.common.util.object.BeanUtils;
 import cn.iocoder.yudao.module.geo.controller.admin.image.vo.GeoImageLibraryPageReqVO;
 import cn.iocoder.yudao.module.geo.controller.admin.image.vo.GeoImageLibraryRespVO;
 import cn.iocoder.yudao.module.geo.controller.admin.image.vo.GeoImageLibrarySaveReqVO;
-import cn.iocoder.yudao.module.geo.dal.dataobject.image.GeoImageLibraryDO;
+import cn.iocoder.yudao.module.geo.controller.admin.image.vo.GeoImageLibrarySummaryRespVO;
 import cn.iocoder.yudao.module.geo.service.image.GeoImageLibraryService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -57,15 +56,21 @@ public class GeoImageLibraryController {
     @Parameter(name = "id", description = "编号", required = true)
     @PreAuthorize("@ss.hasPermission('geo:material:query')")
     public CommonResult<GeoImageLibraryRespVO> get(@RequestParam("id") Long id) {
-        return success(BeanUtils.toBean(service.get(id), GeoImageLibraryRespVO.class));
+        return success(service.getResp(id));
     }
 
     @GetMapping("/page")
     @Operation(summary = "获得GEO 图片库分页")
     @PreAuthorize("@ss.hasPermission('geo:material:query')")
     public CommonResult<PageResult<GeoImageLibraryRespVO>> getPage(@Valid GeoImageLibraryPageReqVO pageReqVO) {
-        PageResult<GeoImageLibraryDO> pageResult = service.getPage(pageReqVO);
-        return success(BeanUtils.toBean(pageResult, GeoImageLibraryRespVO.class));
+        return success(service.getPageResp(pageReqVO));
+    }
+
+    @GetMapping("/summary")
+    @Operation(summary = "获得GEO 图片库汇总统计")
+    @PreAuthorize("@ss.hasPermission('geo:material:query')")
+    public CommonResult<GeoImageLibrarySummaryRespVO> getSummary() {
+        return success(service.getSummary());
     }
 
 }

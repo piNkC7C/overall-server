@@ -1,5 +1,6 @@
 package cn.iocoder.yudao.module.geo.service.image;
 
+import cn.hutool.core.collection.CollUtil;
 import cn.hutool.core.util.StrUtil;
 import cn.iocoder.yudao.framework.common.pojo.PageResult;
 import cn.iocoder.yudao.framework.common.util.object.BeanUtils;
@@ -14,6 +15,10 @@ import jakarta.annotation.Resource;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.validation.annotation.Validated;
+
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
 
 import static cn.iocoder.yudao.framework.common.exception.util.ServiceExceptionUtil.exception;
 import static cn.iocoder.yudao.module.geo.enums.ErrorCodeConstants.IMAGE_LIBRARY_NOT_EXISTS;
@@ -32,6 +37,18 @@ public class GeoImageServiceImpl implements GeoImageService {
     public Long create(GeoImageSaveReqVO createReqVO) {
         validateLibraryExists(createReqVO.getLibraryId());
         GeoImageDO obj = BeanUtils.toBean(createReqVO, GeoImageDO.class);
+        obj.setName(StrUtil.trim(obj.getName()));
+        obj.setUrl(StrUtil.trim(obj.getUrl()));
+        obj.setMimeType(StrUtil.nullToEmpty(StrUtil.trim(obj.getMimeType())));
+        if (obj.getFileSize() == null || obj.getFileSize() < 0) {
+            obj.setFileSize(0L);
+        }
+        if (obj.getWidth() == null || obj.getWidth() < 0) {
+            obj.setWidth(0);
+        }
+        if (obj.getHeight() == null || obj.getHeight() < 0) {
+            obj.setHeight(0);
+        }
         mapper.insert(obj);
         refreshLibraryCount(createReqVO.getLibraryId());
         return obj.getId();
@@ -49,6 +66,32 @@ public class GeoImageServiceImpl implements GeoImageService {
         GeoImageDO obj = validateExists(id);
         mapper.deleteById(id);
         refreshLibraryCount(obj.getLibraryId());
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public int deleteList(List<Long> ids) {
+        if (CollUtil.isEmpty(ids)) {
+            return 0;
+        }
+        List<GeoImageDO> existing = mapper.selectBatchIds(ids);
+        if (CollUtil.isEmpty(existing)) {
+            return 0;
+        }
+        Set<Long> affectedLibraryIds = new LinkedHashSet<>();
+        List<Long> existingIds = existing.stream()
+                .peek(img -> {
+                    if (img.getLibraryId() != null) {
+                        affectedLibraryIds.add(img.getLibraryId());
+                    }
+                })
+                .map(GeoImageDO::getId)
+                .toList();
+        mapper.deleteBatchIds(existingIds);
+        for (Long libId : affectedLibraryIds) {
+            refreshLibraryCount(libId);
+        }
+        return existingIds.size();
     }
 
     @Override

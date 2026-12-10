@@ -21,7 +21,11 @@ public class GeoAuthorRespVO {
     private String avatar;
     @Schema(description = "网站")
     private String website;
+    @Schema(description = "社交链接")
+    private String socialLinks;
     @Schema(description = "创建时间")
     private LocalDateTime createTime;
+    @Schema(description = "更新时间")
+    private LocalDateTime updateTime;
 
 }

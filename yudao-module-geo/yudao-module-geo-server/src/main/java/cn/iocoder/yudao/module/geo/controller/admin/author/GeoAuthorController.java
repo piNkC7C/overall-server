@@ -6,6 +6,7 @@ import cn.iocoder.yudao.framework.common.util.object.BeanUtils;
 import cn.iocoder.yudao.module.geo.controller.admin.author.vo.GeoAuthorPageReqVO;
 import cn.iocoder.yudao.module.geo.controller.admin.author.vo.GeoAuthorRespVO;
 import cn.iocoder.yudao.module.geo.controller.admin.author.vo.GeoAuthorSaveReqVO;
+import cn.iocoder.yudao.module.geo.controller.admin.author.vo.GeoAuthorSummaryRespVO;
 import cn.iocoder.yudao.module.geo.dal.dataobject.author.GeoAuthorDO;
 import cn.iocoder.yudao.module.geo.service.author.GeoAuthorService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -66,6 +67,13 @@ public class GeoAuthorController {
     public CommonResult<PageResult<GeoAuthorRespVO>> getPage(@Valid GeoAuthorPageReqVO pageReqVO) {
         PageResult<GeoAuthorDO> pageResult = service.getPage(pageReqVO);
         return success(BeanUtils.toBean(pageResult, GeoAuthorRespVO.class));
+    }
+
+    @GetMapping("/summary")
+    @Operation(summary = "获得GEO 作者汇总统计")
+    @PreAuthorize("@ss.hasPermission('geo:material:query')")
+    public CommonResult<GeoAuthorSummaryRespVO> getSummary() {
+        return success(service.getSummary());
     }
 
 }

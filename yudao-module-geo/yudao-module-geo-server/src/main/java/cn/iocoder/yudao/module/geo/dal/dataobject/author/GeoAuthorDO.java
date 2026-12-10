@@ -28,5 +28,7 @@ public class GeoAuthorDO extends TenantBaseDO {
     private String avatar;
     /** 网站 */
     private String website;
+    /** 社交链接 */
+    private String socialLinks;
 
 }

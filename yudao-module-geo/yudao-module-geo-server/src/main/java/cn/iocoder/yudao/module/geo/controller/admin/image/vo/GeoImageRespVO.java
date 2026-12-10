@@ -21,6 +21,10 @@ public class GeoImageRespVO {
     private String mimeType;
     @Schema(description = "大小")
     private Long fileSize;
+    @Schema(description = "宽度（px）")
+    private Integer width;
+    @Schema(description = "高度（px）")
+    private Integer height;
     @Schema(description = "创建时间")
     private LocalDateTime createTime;
 

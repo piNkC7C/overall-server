@@ -6,6 +6,8 @@ import cn.iocoder.yudao.module.geo.controller.admin.image.vo.GeoImagePageReqVO;
 import cn.iocoder.yudao.module.geo.controller.admin.image.vo.GeoImageSaveReqVO;
 import cn.iocoder.yudao.module.geo.dal.dataobject.image.GeoImageDO;
 
+import java.util.List;
+
 public interface GeoImageService {
 
     Long create(GeoImageSaveReqVO createReqVO);
@@ -13,6 +15,9 @@ public interface GeoImageService {
     void update(GeoImageSaveReqVO updateReqVO);
 
     void delete(Long id);
+
+    /** 批量删除图片，返回实际删除条数 */
+    int deleteList(List<Long> ids);
 
     GeoImageDO get(Long id);
 

@@ -3,6 +3,7 @@ package cn.iocoder.yudao.module.geo.service.urlimport;
 import cn.hutool.core.util.StrUtil;
 import cn.iocoder.yudao.framework.common.pojo.PageResult;
 import cn.iocoder.yudao.framework.common.util.object.BeanUtils;
+import cn.iocoder.yudao.module.geo.controller.admin.urlimport.vo.GeoUrlImportCommitReqVO;
 import cn.iocoder.yudao.module.geo.controller.admin.urlimport.vo.*;
 import cn.iocoder.yudao.module.geo.dal.dataobject.urlimport.GeoUrlImportJobDO;
 import cn.iocoder.yudao.module.geo.dal.mysql.urlimport.GeoUrlImportJobLogMapper;
@@ -88,8 +89,8 @@ public class GeoUrlImportServiceImpl implements GeoUrlImportService {
     }
 
     @Override
-    public Map<String, Object> commit(Long id, Long aimonitorProjectId) {
-        return processingService.commit(validateExists(id), aimonitorProjectId);
+    public Map<String, Object> commit(Long id, GeoUrlImportCommitReqVO reqVO) {
+        return processingService.commit(validateExists(id), reqVO);
     }
 
     @Override
