@@ -15,6 +15,7 @@ public interface GeoEnterpriseKnowledgeMapper extends BaseMapperX<GeoEnterpriseK
         return selectPage(reqVO, new LambdaQueryWrapperX<GeoEnterpriseKnowledgeDO>()
                 .likeIfPresent(GeoEnterpriseKnowledgeDO::getName, reqVO.getName())
                 .eqIfPresent(GeoEnterpriseKnowledgeDO::getStatus, reqVO.getStatus())
+                .orderByDesc(GeoEnterpriseKnowledgeDO::getUpdateTime)
                 .orderByDesc(GeoEnterpriseKnowledgeDO::getId));
     }
 

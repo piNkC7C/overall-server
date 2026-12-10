@@ -8,7 +8,7 @@ import lombok.Data;
 import lombok.EqualsAndHashCode;
 
 /**
- * GEO 企业知识。租户共享资源：同租户有菜单权限的用户均可读写；不按 creator 裁列表。
+ * GEO 资料整理项目。租户共享资源：同租户有菜单权限的用户均可读写；不按 creator 裁列表。
  */
 @TableName("geo_enterprise_knowledge")
 @KeySequence("geo_enterprise_knowledge_seq")
@@ -22,10 +22,20 @@ public class GeoEnterpriseKnowledgeDO extends TenantBaseDO {
     private String name;
     /** 描述 */
     private String description;
-    /** draft/published */
+    /** draft/queued/processing/reviewing/published/failed */
     private String status;
     /** 草稿内容 */
     private String draftContent;
+    /** fz-content 算法项目编号 */
+    private Long algorithmProjectId;
+    /** 结构化生成进度 JSON */
+    private String structuredJson;
+    /** 合规校验结果 JSON */
+    private String validationJson;
+    /** 原始资料份数 */
+    private Integer sourcesCount;
+    /** 修订版本数 */
+    private Integer revisionsCount;
     /** 已发布知识库 */
     private Long publishedKnowledgeBaseId;
     /** AI 模型 */

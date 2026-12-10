@@ -5,7 +5,7 @@ import lombok.Data;
 
 import java.time.LocalDateTime;
 
-@Schema(description = "管理后台 - GEO 企业知识 Response VO")
+@Schema(description = "管理后台 - GEO 资料整理项目 Response VO")
 @Data
 public class GeoEnterpriseKnowledgeRespVO {
 
@@ -15,11 +15,17 @@ public class GeoEnterpriseKnowledgeRespVO {
     private String name;
     @Schema(description = "描述")
     private String description;
-    @Schema(description = "draft/published")
+    @Schema(description = "状态：draft/queued/processing/reviewing/published/failed")
     private String status;
     @Schema(description = "草稿内容")
     private String draftContent;
-    @Schema(description = "已发布知识库")
+    @Schema(description = "算法侧项目编号")
+    private Long algorithmProjectId;
+    @Schema(description = "原始资料份数")
+    private Integer sourcesCount;
+    @Schema(description = "修订版本数")
+    private Integer revisionsCount;
+    @Schema(description = "已发布知识库编号")
     private Long publishedKnowledgeBaseId;
     @Schema(description = "AI 模型")
     private Long aiModelId;
@@ -27,5 +33,7 @@ public class GeoEnterpriseKnowledgeRespVO {
     private String errorMessage;
     @Schema(description = "创建时间")
     private LocalDateTime createTime;
+    @Schema(description = "更新时间")
+    private LocalDateTime updateTime;
 
 }

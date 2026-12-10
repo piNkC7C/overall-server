@@ -296,8 +296,13 @@ CREATE TABLE IF NOT EXISTS `geo_enterprise_knowledge` (
   `id` bigint NOT NULL AUTO_INCREMENT,
   `name` varchar(255) NOT NULL DEFAULT '',
   `description` varchar(512) NOT NULL DEFAULT '',
-  `status` varchar(32) NOT NULL DEFAULT 'draft' COMMENT 'draft/published',
+  `status` varchar(32) NOT NULL DEFAULT 'draft' COMMENT 'draft/queued/processing/reviewing/published/failed',
   `draft_content` longtext NULL,
+  `algorithm_project_id` bigint NULL DEFAULT NULL COMMENT 'fz-content 算法项目编号',
+  `structured_json` longtext NULL COMMENT '结构化生成进度 JSON',
+  `validation_json` longtext NULL COMMENT '合规校验结果 JSON',
+  `sources_count` int NOT NULL DEFAULT 0 COMMENT '原始资料份数',
+  `revisions_count` int NOT NULL DEFAULT 0 COMMENT '修订版本数',
   `published_knowledge_base_id` bigint NULL DEFAULT NULL,
   `ai_model_id` bigint NULL DEFAULT NULL,
   `error_message` varchar(1000) NOT NULL DEFAULT '',
@@ -309,7 +314,7 @@ CREATE TABLE IF NOT EXISTS `geo_enterprise_knowledge` (
   `tenant_id` bigint NOT NULL DEFAULT 0,
   PRIMARY KEY (`id`),
   INDEX `idx_geo_ek_tenant` (`tenant_id`, `status`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='GEO enterprise knowledge project';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='GEO material preparation project (tenant shared)';
 
 -- ========== Image / Author ==========
 CREATE TABLE IF NOT EXISTS `geo_image_library` (

@@ -29,8 +29,13 @@ public interface ErrorCodeConstants {
     ErrorCode IMAGE_LIBRARY_NOT_EXISTS = new ErrorCode(1_072_003_030, "Image library was not found.");
     ErrorCode IMAGE_NOT_EXISTS = new ErrorCode(1_072_003_031, "Image was not found.");
     ErrorCode AUTHOR_NOT_EXISTS = new ErrorCode(1_072_003_040, "Author was not found.");
-    ErrorCode ENTERPRISE_KNOWLEDGE_NOT_EXISTS = new ErrorCode(1_072_003_050, "Enterprise knowledge project was not found.");
+    ErrorCode ENTERPRISE_KNOWLEDGE_NOT_EXISTS = new ErrorCode(1_072_003_050, "Material preparation project was not found.");
     ErrorCode ENTERPRISE_KNOWLEDGE_EMPTY = new ErrorCode(1_072_003_051, "Draft content is empty.");
+    ErrorCode ENTERPRISE_KNOWLEDGE_SOURCE_REQUIRED = new ErrorCode(1_072_003_052, "Upload at least one file or enter supplemental text.");
+    ErrorCode ENTERPRISE_KNOWLEDGE_TOO_MANY_FILES = new ErrorCode(1_072_003_053, "You can upload up to 10 files at a time.");
+    ErrorCode ENTERPRISE_KNOWLEDGE_ALGORITHM_NOT_CONFIGURED = new ErrorCode(1_072_003_054, "Material preparation algorithm service is not configured.");
+    ErrorCode ENTERPRISE_KNOWLEDGE_ALGORITHM_CALL_FAILED = new ErrorCode(1_072_003_055, "Failed to call material preparation algorithm service.");
+    ErrorCode ENTERPRISE_KNOWLEDGE_IMAGE_REQUIRED = new ErrorCode(1_072_003_056, "Please select an image to upload.");
 
     ErrorCode AI_TITLE_ALGORITHM_NOT_CONFIGURED = new ErrorCode(1_072_003_060, "AI title generation algorithm service is not configured.");
     ErrorCode AI_TITLE_ALGORITHM_CALL_FAILED = new ErrorCode(1_072_003_061, "Failed to call AI title generation algorithm service.");
