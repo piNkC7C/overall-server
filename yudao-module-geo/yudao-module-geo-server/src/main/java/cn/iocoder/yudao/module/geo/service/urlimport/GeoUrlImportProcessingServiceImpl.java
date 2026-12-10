@@ -493,6 +493,8 @@ public class GeoUrlImportProcessingServiceImpl implements GeoUrlImportProcessing
                 kb.setName(knowledgeName);
                 kb.setDescription("");
                 kb.setContent(analysis.getStr("knowledge_markdown"));
+                kb.setFileType("markdown");
+                kb.setAimonitorProjectId(aimonitorProjectId);
                 kb.setSourceName(libraryName);
                 kb.setSourceUrl(job.getNormalizedUrl());
                 kb.setSourceType("url_import");
