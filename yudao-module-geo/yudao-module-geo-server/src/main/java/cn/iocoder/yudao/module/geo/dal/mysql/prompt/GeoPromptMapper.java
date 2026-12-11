@@ -19,4 +19,11 @@ public interface GeoPromptMapper extends BaseMapperX<GeoPromptDO> {
                 .orderByDesc(GeoPromptDO::getId));
     }
 
+    default GeoPromptDO selectFirstByName(String name) {
+        return selectOne(new LambdaQueryWrapperX<GeoPromptDO>()
+                .eq(GeoPromptDO::getName, name)
+                .orderByAsc(GeoPromptDO::getId)
+                .last("LIMIT 1"));
+    }
+
 }

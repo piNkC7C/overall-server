@@ -7,7 +7,9 @@ import cn.iocoder.yudao.module.geo.controller.admin.author.vo.GeoAuthorPageReqVO
 import cn.iocoder.yudao.module.geo.controller.admin.author.vo.GeoAuthorRespVO;
 import cn.iocoder.yudao.module.geo.controller.admin.author.vo.GeoAuthorSaveReqVO;
 import cn.iocoder.yudao.module.geo.controller.admin.author.vo.GeoAuthorSummaryRespVO;
+import cn.iocoder.yudao.module.geo.dal.dataobject.article.GeoArticleDO;
 import cn.iocoder.yudao.module.geo.dal.dataobject.author.GeoAuthorDO;
+import cn.iocoder.yudao.module.geo.dal.mysql.article.GeoArticleMapper;
 import cn.iocoder.yudao.module.geo.service.author.GeoAuthorService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -17,6 +19,10 @@ import jakarta.validation.Valid;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 import static cn.iocoder.yudao.framework.common.pojo.CommonResult.success;
 
@@ -28,6 +34,8 @@ public class GeoAuthorController {
 
     @Resource
     private GeoAuthorService service;
+    @Resource
+    private GeoArticleMapper articleMapper;
 
     @PostMapping("/create")
     @Operation(summary = "创建GEO 作者")
@@ -66,7 +74,13 @@ public class GeoAuthorController {
     @PreAuthorize("@ss.hasPermission('geo:material:query')")
     public CommonResult<PageResult<GeoAuthorRespVO>> getPage(@Valid GeoAuthorPageReqVO pageReqVO) {
         PageResult<GeoAuthorDO> pageResult = service.getPage(pageReqVO);
-        return success(BeanUtils.toBean(pageResult, GeoAuthorRespVO.class));
+        PageResult<GeoAuthorRespVO> resp = BeanUtils.toBean(pageResult, GeoAuthorRespVO.class);
+        List<Long> authorIds = resp.getList().stream().map(GeoAuthorRespVO::getId).toList();
+        Map<Long, Long> counts = articleMapper.selectActiveByAuthorIds(authorIds).stream()
+                .filter(a -> a.getAuthorId() != null)
+                .collect(Collectors.groupingBy(GeoArticleDO::getAuthorId, Collectors.counting()));
+        resp.getList().forEach(vo -> vo.setArticleCount(counts.getOrDefault(vo.getId(), 0L)));
+        return success(resp);
     }
 
     @GetMapping("/summary")

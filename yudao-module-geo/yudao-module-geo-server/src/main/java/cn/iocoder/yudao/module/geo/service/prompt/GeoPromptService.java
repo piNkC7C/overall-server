@@ -5,11 +5,14 @@ import cn.iocoder.yudao.module.geo.controller.admin.prompt.vo.GeoPromptPageReqVO
 import cn.iocoder.yudao.module.geo.controller.admin.prompt.vo.GeoPromptSaveReqVO;
 import cn.iocoder.yudao.module.geo.dal.dataobject.prompt.GeoPromptDO;
 
-import java.util.List;
+import java.util.Collection;
+import java.util.Map;
 
 public interface GeoPromptService {
 
     Long create(GeoPromptSaveReqVO createReqVO);
+
+    Long usePreset(GeoPromptSaveReqVO presetReqVO);
 
     void update(GeoPromptSaveReqVO updateReqVO);
 
@@ -18,5 +21,9 @@ public interface GeoPromptService {
     GeoPromptDO get(Long id);
 
     PageResult<GeoPromptDO> getPage(GeoPromptPageReqVO pageReqVO);
+
+    Map<Long, Long> getTaskCountMap(Collection<Long> promptIds);
+
+    Map<String, Long> getPresetTaskCountMap();
 
 }

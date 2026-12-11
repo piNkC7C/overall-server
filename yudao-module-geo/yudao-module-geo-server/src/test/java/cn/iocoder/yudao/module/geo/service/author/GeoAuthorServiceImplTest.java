@@ -2,7 +2,9 @@ package cn.iocoder.yudao.module.geo.service.author;
 
 import cn.iocoder.yudao.module.geo.controller.admin.author.vo.GeoAuthorSaveReqVO;
 import cn.iocoder.yudao.module.geo.controller.admin.author.vo.GeoAuthorSummaryRespVO;
+import cn.iocoder.yudao.module.geo.dal.dataobject.article.GeoArticleDO;
 import cn.iocoder.yudao.module.geo.dal.dataobject.author.GeoAuthorDO;
+import cn.iocoder.yudao.module.geo.dal.mysql.article.GeoArticleMapper;
 import cn.iocoder.yudao.module.geo.dal.mysql.author.GeoAuthorMapper;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -25,6 +27,9 @@ class GeoAuthorServiceImplTest {
 
     @Mock
     private GeoAuthorMapper mapper;
+
+    @Mock
+    private GeoArticleMapper articleMapper;
 
     @Test
     void create_normalizesFieldsIncludingSocialLinks() {
@@ -56,13 +61,20 @@ class GeoAuthorServiceImplTest {
     @Test
     void getSummary_returnsAuthorAttributionMetrics() {
         when(mapper.selectCount()).thenReturn(5L);
+        GeoArticleDO a1 = new GeoArticleDO();
+        a1.setAuthorId(1L);
+        GeoArticleDO a2 = new GeoArticleDO();
+        a2.setAuthorId(1L);
+        GeoArticleDO a3 = new GeoArticleDO();
+        a3.setAuthorId(2L);
+        when(articleMapper.selectAllActive()).thenReturn(List.of(a1, a2, a3));
 
         GeoAuthorSummaryRespVO summary = service.getSummary();
 
         assertEquals(5L, summary.getTotalAuthors());
-        assertEquals(0L, summary.getActiveAuthors());
-        assertEquals(5L, summary.getInactiveAuthors());
-        assertEquals(0.0, summary.getAvgArticles());
+        assertEquals(2L, summary.getActiveAuthors());
+        assertEquals(3L, summary.getInactiveAuthors());
+        assertEquals(0.6, summary.getAvgArticles());
     }
 
 }

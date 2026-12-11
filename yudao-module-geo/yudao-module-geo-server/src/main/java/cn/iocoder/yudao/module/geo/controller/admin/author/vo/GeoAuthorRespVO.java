@@ -23,6 +23,8 @@ public class GeoAuthorRespVO {
     private String website;
     @Schema(description = "社交链接")
     private String socialLinks;
+    @Schema(description = "署名文章数")
+    private Long articleCount;
     @Schema(description = "创建时间")
     private LocalDateTime createTime;
     @Schema(description = "更新时间")

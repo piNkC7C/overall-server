@@ -13,12 +13,16 @@ public class GeoPromptRespVO {
     private Long id;
     @Schema(description = "名称")
     private String name;
+    @Schema(description = "描述")
+    private String description;
     @Schema(description = "场景")
     private String scene;
     @Schema(description = "内容")
     private String content;
     @Schema(description = "状态")
     private String status;
+    @Schema(description = "被生产任务引用数量")
+    private Long taskCount;
     @Schema(description = "创建时间")
     private LocalDateTime createTime;
 

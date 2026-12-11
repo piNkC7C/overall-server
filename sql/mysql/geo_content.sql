@@ -26,6 +26,7 @@ CREATE TABLE IF NOT EXISTS `geo_ai_model` (
 CREATE TABLE IF NOT EXISTS `geo_prompt` (
   `id` bigint NOT NULL AUTO_INCREMENT COMMENT 'ID',
   `name` varchar(128) NOT NULL DEFAULT '',
+  `description` varchar(50) NOT NULL DEFAULT '' COMMENT '模板描述（50字以内）',
   `scene` varchar(64) NOT NULL DEFAULT 'general' COMMENT 'general/url_import/task',
   `content` mediumtext NOT NULL COMMENT 'Prompt body',
   `status` varchar(32) NOT NULL DEFAULT 'active',

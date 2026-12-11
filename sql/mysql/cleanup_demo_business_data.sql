@@ -41,6 +41,10 @@ TRUNCATE TABLE geo_title_library;
 TRUNCATE TABLE geo_image;
 TRUNCATE TABLE geo_image_library;
 TRUNCATE TABLE geo_author;
+TRUNCATE TABLE geo_task_run;
+TRUNCATE TABLE geo_task;
+TRUNCATE TABLE geo_article;
+TRUNCATE TABLE geo_content_category;
 
 -- ========== 站内信消息（保留 system_notify_template）==========
 TRUNCATE TABLE system_notify_message;

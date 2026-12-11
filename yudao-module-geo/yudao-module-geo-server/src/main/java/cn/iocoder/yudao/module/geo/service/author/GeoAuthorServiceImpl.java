@@ -6,13 +6,18 @@ import cn.iocoder.yudao.framework.common.util.object.BeanUtils;
 import cn.iocoder.yudao.module.geo.controller.admin.author.vo.GeoAuthorPageReqVO;
 import cn.iocoder.yudao.module.geo.controller.admin.author.vo.GeoAuthorSaveReqVO;
 import cn.iocoder.yudao.module.geo.controller.admin.author.vo.GeoAuthorSummaryRespVO;
+import cn.iocoder.yudao.module.geo.dal.dataobject.article.GeoArticleDO;
 import cn.iocoder.yudao.module.geo.dal.dataobject.author.GeoAuthorDO;
+import cn.iocoder.yudao.module.geo.dal.mysql.article.GeoArticleMapper;
 import cn.iocoder.yudao.module.geo.dal.mysql.author.GeoAuthorMapper;
 import jakarta.annotation.Resource;
 import org.springframework.stereotype.Service;
 import org.springframework.validation.annotation.Validated;
 
 import java.util.List;
+import java.util.Objects;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 import static cn.iocoder.yudao.framework.common.exception.util.ServiceExceptionUtil.exception;
 import static cn.iocoder.yudao.module.geo.enums.ErrorCodeConstants.AUTHOR_NOT_EXISTS;
@@ -23,6 +28,8 @@ public class GeoAuthorServiceImpl implements GeoAuthorService {
 
     @Resource
     private GeoAuthorMapper mapper;
+    @Resource
+    private GeoArticleMapper articleMapper;
 
     @Override
     public Long create(GeoAuthorSaveReqVO createReqVO) {
@@ -59,13 +66,21 @@ public class GeoAuthorServiceImpl implements GeoAuthorService {
     @Override
     public GeoAuthorSummaryRespVO getSummary() {
         long totalAuthors = mapper.selectCount();
-        // 内容库尚未开放，已有内容署名与人均文章暂留缺口，待内容库立项后接入真实文章统计
-        long activeAuthors = 0L;
+        List<GeoArticleDO> activeArticles = articleMapper.selectAllActive();
+        long signedArticles = activeArticles.stream()
+                .filter(a -> a.getAuthorId() != null)
+                .count();
+        Set<Long> activeAuthorIds = activeArticles.stream()
+                .map(GeoArticleDO::getAuthorId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        long activeAuthors = activeAuthorIds.size();
+        double avgArticles = totalAuthors > 0 ? Math.round((signedArticles * 10.0) / totalAuthors) / 10.0 : 0.0;
         GeoAuthorSummaryRespVO vo = new GeoAuthorSummaryRespVO();
         vo.setTotalAuthors(totalAuthors);
         vo.setActiveAuthors(activeAuthors);
         vo.setInactiveAuthors(Math.max(0L, totalAuthors - activeAuthors));
-        vo.setAvgArticles(0.0);
+        vo.setAvgArticles(avgArticles);
         return vo;
     }
 

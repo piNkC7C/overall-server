@@ -12,6 +12,7 @@ public interface ErrorCodeConstants {
     ErrorCode SITE_NAME_DUPLICATE = new ErrorCode(1_072_000_001, "A site with this name already exists.");
 
     ErrorCode PROMPT_NOT_EXISTS = new ErrorCode(1_072_001_010, "Prompt was not found.");
+    ErrorCode PROMPT_IN_USE = new ErrorCode(1_072_001_011, "Cannot delete this template because {} task(s) are using it.");
 
     ErrorCode URL_IMPORT_NOT_EXISTS = new ErrorCode(1_072_002_000, "URL import job was not found.");
     ErrorCode URL_IMPORT_INVALID_URL = new ErrorCode(1_072_002_001, "The URL is invalid or not allowed.");
@@ -45,5 +46,25 @@ public interface ErrorCodeConstants {
 
     ErrorCode AI_TITLE_ALGORITHM_NOT_CONFIGURED = new ErrorCode(1_072_003_060, "AI title generation algorithm service is not configured.");
     ErrorCode AI_TITLE_ALGORITHM_CALL_FAILED = new ErrorCode(1_072_003_061, "Failed to call AI title generation algorithm service.");
+
+    // ========== 内容生产任务 1-072-004-000 ==========
+    ErrorCode TASK_NOT_EXISTS = new ErrorCode(1_072_004_000, "Content production task was not found.");
+    ErrorCode TASK_TITLE_LIBRARY_EMPTY = new ErrorCode(1_072_004_001, "No available titles left in the selected title library.");
+    ErrorCode TASK_ARTICLE_LIMIT_REACHED = new ErrorCode(1_072_004_002, "This task has reached its article generation limit.");
+    ErrorCode TASK_DRAFT_LIMIT_REACHED = new ErrorCode(1_072_004_003, "This task has reached its draft pool limit. Finalize existing drafts first.");
+    ErrorCode TASK_ALREADY_RUNNING = new ErrorCode(1_072_004_004, "This task is already generating an article.");
+    ErrorCode TASK_ALGORITHM_NOT_CONFIGURED = new ErrorCode(1_072_004_005, "Content generation algorithm service is not configured.");
+    ErrorCode TASK_ALGORITHM_CALL_FAILED = new ErrorCode(1_072_004_006, "Failed to call content generation algorithm service.");
+    ErrorCode TASK_TOO_MANY_KNOWLEDGE_BASES = new ErrorCode(1_072_004_007, "You can bind up to 5 knowledge bases per task.");
+
+    // ========== 内容库文章与分类 1-072-005-000 ==========
+    ErrorCode ARTICLE_NOT_EXISTS = new ErrorCode(1_072_005_000, "Article was not found.");
+    ErrorCode ARTICLE_NOT_APPROVED = new ErrorCode(1_072_005_001, "Only finalized articles can be published.");
+    ErrorCode ARTICLE_IN_TRASH = new ErrorCode(1_072_005_002, "Article is in the trash.");
+    ErrorCode ARTICLE_NOT_IN_TRASH = new ErrorCode(1_072_005_003, "Article is not in the trash.");
+    ErrorCode ARTICLE_PUBLISH_CHANNEL_NOT_READY = new ErrorCode(1_072_005_004, "Social account publishing is not available yet.");
+    ErrorCode CONTENT_CATEGORY_NOT_EXISTS = new ErrorCode(1_072_005_010, "Content category was not found.");
+    ErrorCode CONTENT_CATEGORY_NAME_DUPLICATE = new ErrorCode(1_072_005_011, "A content category with this name already exists.");
+    ErrorCode ARTICLE_WECHAT_HTML_FAILED = new ErrorCode(1_072_005_012, "Failed to export WeChat HTML.");
 
 }
