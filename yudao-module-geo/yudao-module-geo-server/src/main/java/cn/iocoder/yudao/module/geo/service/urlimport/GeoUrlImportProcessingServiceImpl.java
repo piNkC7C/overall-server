@@ -382,15 +382,13 @@ public class GeoUrlImportProcessingServiceImpl implements GeoUrlImportProcessing
             }
             job.setResultJson(result.toString());
 
-            // 回填项目名（创建时未填时，优先用算法提炼的 library_name 或 page_title）
+            // 回填项目/主题（创建时未填时，从 AI 采集结果提取干净标题）
             if (StrUtil.isBlank(job.getProjectName())) {
                 JSONObject analysis = result.getJSONObject("analysis");
-                String candidate = analysis != null ? analysis.getStr("library_name") : null;
-                if (StrUtil.isBlank(candidate)) {
-                    candidate = getText(jobNode, "page_title");
-                }
+                String candidate = resolveAiCandidateTitle(result, analysis, getText(jobNode, "page_title"),
+                        job.getSourceDomain());
                 if (StrUtil.isNotBlank(candidate)) {
-                    job.setProjectName(StrUtil.maxLength(candidate.trim(), 128));
+                    job.setProjectName(StrUtil.maxLength(candidate, 128));
                 }
             }
         }
@@ -484,12 +482,19 @@ public class GeoUrlImportProcessingServiceImpl implements GeoUrlImportProcessing
                 || Boolean.TRUE.equals(reqVO.getIncludeKnowledge());
 
         List<String> outputs = parseOutputs(job);
-        String libraryName = StrUtil.blankToDefault(analysis.getStr("library_name"),
-                StrUtil.blankToDefault(job.getProjectName(), "Imported"));
+        String baseName = StrUtil.trim(job.getProjectName());
+        if (StrUtil.isBlank(baseName)) {
+            baseName = resolveAiCandidateTitle(result, analysis, null, job.getSourceDomain());
+            if (StrUtil.isBlank(baseName)) {
+                baseName = "Imported";
+            }
+            // 用户未填项目/主题时，将项目/主题同步更新为采集提炼标题
+            job.setProjectName(StrUtil.maxLength(baseName, 128));
+        }
 
         String knowledgeName = "";
-        String keywordName = libraryName;
-        String titleName = libraryName;
+        String keywordName = buildTypedLibraryName(baseName, "关键词库");
+        String titleName = buildTypedLibraryName(baseName, "标题库");
         int keywordCount = 0;
         int titleCount = 0;
         Long keywordLibraryId = null;
@@ -503,14 +508,14 @@ public class GeoUrlImportProcessingServiceImpl implements GeoUrlImportProcessing
 
         try {
             if (includeKnowledge && outputs.contains("knowledge") && StrUtil.isNotBlank(analysis.getStr("knowledge_markdown"))) {
-                knowledgeName = libraryName;
+                knowledgeName = buildTypedLibraryName(baseName, "知识库");
                 GeoKnowledgeBaseDO kb = new GeoKnowledgeBaseDO();
                 kb.setName(knowledgeName);
                 kb.setDescription("");
                 kb.setContent(analysis.getStr("knowledge_markdown"));
                 kb.setFileType("markdown");
                 kb.setAimonitorProjectId(aimonitorProjectId);
-                kb.setSourceName(libraryName);
+                kb.setSourceName(baseName);
                 kb.setSourceUrl(job.getNormalizedUrl());
                 kb.setSourceType("url_import");
                 kb.setReviewStatus("draft");
@@ -588,6 +593,55 @@ public class GeoUrlImportProcessingServiceImpl implements GeoUrlImportProcessing
         summary.put("keywords", keywordCount);
         summary.put("titles", titleCount);
         return summary;
+    }
+
+    /**
+     * 从 AI 采集结果中提取可用作项目/主题的干净标题：
+     * 优先网页标题（page_title / crawl.title），其次剥离库类型后缀的 analysis.library_name，最后回退域名。
+     */
+    private String resolveAiCandidateTitle(JSONObject result, JSONObject analysis, String pageTitle, String sourceDomain) {
+        String candidate = StrUtil.trim(pageTitle);
+        if (StrUtil.isBlank(candidate) && result != null) {
+            JSONObject crawl = result.getJSONObject("crawl");
+            if (crawl != null) {
+                candidate = StrUtil.trim(crawl.getStr("title"));
+            }
+            if (StrUtil.isBlank(candidate)) {
+                candidate = StrUtil.trim(result.getStr("page_title"));
+            }
+        }
+        if (StrUtil.isBlank(candidate) && analysis != null) {
+            candidate = stripLibrarySuffix(analysis.getStr("library_name"));
+        }
+        if (StrUtil.isBlank(candidate)) {
+            candidate = StrUtil.trim(sourceDomain);
+        }
+        return StrUtil.maxLength(StrUtil.blankToDefault(candidate, ""), 120);
+    }
+
+    private String stripLibrarySuffix(String raw) {
+        String s = StrUtil.trim(raw);
+        if (StrUtil.isBlank(s)) {
+            return "";
+        }
+        String[] suffixes = {"证据库", "知识库", "关键词库", "标题库", "素材库"};
+        for (String suffix : suffixes) {
+            if (s.endsWith(suffix)) {
+                s = StrUtil.trim(s.substring(0, s.length() - suffix.length()));
+                s = s.replaceAll("[\\s\\-–—_·|]+$", "");
+                break;
+            }
+        }
+        return s;
+    }
+
+    private String buildTypedLibraryName(String baseName, String suffix) {
+        String cleanBase = stripLibrarySuffix(baseName);
+        if (StrUtil.isBlank(cleanBase)) {
+            cleanBase = StrUtil.blankToDefault(StrUtil.trim(baseName), "Imported");
+        }
+        String combined = cleanBase.endsWith(suffix) ? cleanBase : cleanBase + suffix;
+        return StrUtil.maxLength(combined, 128);
     }
 
     private List<String> resolveSelectedStrings(List<String> selected, JSONArray fallback) {
