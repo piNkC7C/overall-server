@@ -78,7 +78,7 @@ public class GeoUrlImportController {
     }
 
     @PostMapping("/commit")
-    @Operation(summary = "确认入库")
+    @Operation(summary = "发布资产库（可多次；再次发布覆盖已绑定目标，删目标后解绑再新建）")
     @Parameter(name = "id", description = "编号", required = true)
     @Parameter(name = "aimonitorProjectId", description = "绑定的 AI 监测项目编号（可选）")
     @PreAuthorize("@ss.hasPermission('geo:url-import:update')")

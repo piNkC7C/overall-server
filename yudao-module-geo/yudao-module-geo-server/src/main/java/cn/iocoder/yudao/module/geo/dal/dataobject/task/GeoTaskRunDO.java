@@ -32,8 +32,8 @@ public class GeoTaskRunDO extends TenantBaseDO {
     private Long titleId;
     /** 本次使用的标题文案 */
     private String titleText;
-    /** 生成的文章编号 */
-    private Long articleId;
+    /** 生成的草稿编号 */
+    private Long draftId;
     /** 执行耗时（毫秒） */
     private Long durationMs;
     /** 错误信息 */

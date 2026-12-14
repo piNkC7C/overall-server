@@ -9,10 +9,10 @@ public class GeoArticleSummaryRespVO {
 
     @Schema(description = "文章总数（不含回收站）")
     private Long total;
-    @Schema(description = "草稿数（待审核）")
-    private Long draftCount;
-    @Schema(description = "定稿数（审核通过）")
-    private Long finalCount;
+    @Schema(description = "AI 生成数（从草稿池发布）")
+    private Long aiCount;
+    @Schema(description = "手动添加数")
+    private Long manualCount;
     @Schema(description = "今日新增数")
     private Long todayCreated;
     @Schema(description = "回收站数量")

@@ -8,9 +8,9 @@ import lombok.Data;
 @Data
 public class GeoArticleRestoreRevisionReqVO {
 
-    @Schema(description = "文章编号", requiredMode = Schema.RequiredMode.REQUIRED)
-    @NotNull(message = "文章编号不能为空")
-    private Long articleId;
+    @Schema(description = "草稿编号", requiredMode = Schema.RequiredMode.REQUIRED)
+    @NotNull(message = "草稿编号不能为空")
+    private Long draftId;
 
     @Schema(description = "修订编号", requiredMode = Schema.RequiredMode.REQUIRED)
     @NotNull(message = "修订编号不能为空")

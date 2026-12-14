@@ -16,4 +16,10 @@ public class GeoEnterpriseKnowledgePublishRespVO {
     @Schema(description = "切片或向量化告警信息（无错则为空）")
     private String chunkError;
 
+    @Schema(description = "是否覆盖已有知识库；false 表示新建（含原目标已失效后重建）")
+    private Boolean overwritten;
+
+    @Schema(description = "原绑定知识库已删除，本次为重建")
+    private Boolean reboundAfterMissing;
+
 }

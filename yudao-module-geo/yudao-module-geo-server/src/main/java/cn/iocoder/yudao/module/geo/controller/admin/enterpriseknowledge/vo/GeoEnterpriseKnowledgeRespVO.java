@@ -27,6 +27,8 @@ public class GeoEnterpriseKnowledgeRespVO {
     private Integer revisionsCount;
     @Schema(description = "已发布知识库编号")
     private Long publishedKnowledgeBaseId;
+    @Schema(description = "已发布知识库是否仍存在（未软删）；false 时前端按首次发布处理")
+    private Boolean publishedKnowledgeBaseExists;
     @Schema(description = "AI 模型")
     private Long aiModelId;
     @Schema(description = "错误信息")

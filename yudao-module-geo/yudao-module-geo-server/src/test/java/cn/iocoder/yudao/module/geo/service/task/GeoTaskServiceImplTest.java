@@ -3,16 +3,17 @@ package cn.iocoder.yudao.module.geo.service.task;
 import cn.iocoder.yudao.framework.common.exception.ServiceException;
 import cn.iocoder.yudao.module.geo.controller.admin.task.vo.GeoTaskRunRespVO;
 import cn.iocoder.yudao.module.geo.controller.admin.task.vo.GeoTaskSaveReqVO;
-import cn.iocoder.yudao.module.geo.dal.dataobject.article.GeoArticleDO;
+import cn.iocoder.yudao.module.geo.dal.dataobject.article.GeoArticleDraftDO;
+import cn.iocoder.yudao.module.geo.dal.dataobject.article.GeoArticleRevisionDO;
 import cn.iocoder.yudao.module.geo.dal.dataobject.task.GeoTaskDO;
 import cn.iocoder.yudao.module.geo.dal.dataobject.task.GeoTaskRunDO;
 import cn.iocoder.yudao.module.geo.dal.dataobject.title.GeoTitleDO;
 import cn.iocoder.yudao.module.geo.dal.dataobject.title.GeoTitleLibraryDO;
+import cn.iocoder.yudao.module.geo.dal.mysql.article.GeoArticleDraftMapper;
 import cn.iocoder.yudao.module.geo.dal.mysql.article.GeoArticleMapper;
 import cn.iocoder.yudao.module.geo.dal.mysql.article.GeoArticleRevisionMapper;
 import cn.iocoder.yudao.module.geo.dal.mysql.author.GeoAuthorMapper;
 import cn.iocoder.yudao.module.geo.dal.mysql.prompt.GeoPromptMapper;
-import cn.iocoder.yudao.module.geo.dal.mysql.category.GeoContentCategoryMapper;
 import cn.iocoder.yudao.module.geo.dal.mysql.image.GeoImageLibraryMapper;
 import cn.iocoder.yudao.module.geo.dal.mysql.image.GeoImageMapper;
 import cn.iocoder.yudao.module.geo.dal.mysql.knowledge.GeoKnowledgeBaseMapper;
@@ -48,6 +49,7 @@ class GeoTaskServiceImplTest {
     @Mock private GeoTaskMapper taskMapper;
     @Mock private GeoTaskRunMapper taskRunMapper;
     @Mock private GeoArticleMapper articleMapper;
+    @Mock private GeoArticleDraftMapper draftMapper;
     @Mock private GeoArticleRevisionMapper articleRevisionMapper;
     @Mock private GeoTitleLibraryMapper titleLibraryMapper;
     @Mock private GeoTitleMapper titleMapper;
@@ -55,7 +57,6 @@ class GeoTaskServiceImplTest {
     @Mock private GeoImageLibraryMapper imageLibraryMapper;
     @Mock private GeoImageMapper imageMapper;
     @Mock private GeoAuthorMapper authorMapper;
-    @Mock private GeoContentCategoryMapper categoryMapper;
     @Mock private GeoPromptMapper promptMapper;
     @Mock private GeoTaskAlgorithmClient algorithmClient;
 
@@ -75,7 +76,7 @@ class GeoTaskServiceImplTest {
     }
 
     @Test
-    void runNow_generatesPendingDraftArticleAndUpdatesTaskProgress() {
+    void runNow_generatesDraftInPoolAndUpdatesTaskProgress() {
         GeoTaskDO task = new GeoTaskDO();
         task.setId(10L);
         task.setName("Industrial Chiller Series");
@@ -89,7 +90,7 @@ class GeoTaskServiceImplTest {
         task.setLanguage("en-US");
         task.setStatus(GeoTaskDO.STATUS_PAUSED);
         when(taskMapper.selectById(10L)).thenReturn(task);
-        when(articleMapper.selectCountActiveByTaskAndDraft(10L)).thenReturn(0L);
+        when(draftMapper.selectCountByTask(10L)).thenReturn(0L);
 
         GeoTitleDO title = new GeoTitleDO();
         title.setId(30L);
@@ -117,21 +118,24 @@ class GeoTaskServiceImplTest {
         );
 
         doAnswer(inv -> {
-            GeoArticleDO a = inv.getArgument(0);
-            a.setId(200L);
+            GeoArticleDraftDO d = inv.getArgument(0);
+            d.setId(200L);
             return 1;
-        }).when(articleMapper).insert(any(GeoArticleDO.class));
+        }).when(draftMapper).insert(any(GeoArticleDraftDO.class));
 
         GeoTaskRunRespVO resp = service.runNow(10L);
 
         assertEquals(GeoTaskRunDO.STATUS_COMPLETED, resp.getStatus());
-        assertEquals(200L, resp.getArticleId());
+        assertEquals(200L, resp.getDraftId());
 
-        ArgumentCaptor<GeoArticleDO> artCaptor = ArgumentCaptor.forClass(GeoArticleDO.class);
-        verify(articleMapper).insert(artCaptor.capture());
-        assertEquals(10L, artCaptor.getValue().getTaskId());
-        assertEquals(GeoArticleDO.STATUS_DRAFT, artCaptor.getValue().getStatus());
-        assertEquals(GeoArticleDO.REVIEW_PENDING, artCaptor.getValue().getReviewStatus());
+        ArgumentCaptor<GeoArticleDraftDO> draftCaptor = ArgumentCaptor.forClass(GeoArticleDraftDO.class);
+        verify(draftMapper).insert(draftCaptor.capture());
+        assertEquals(10L, draftCaptor.getValue().getTaskId());
+
+        ArgumentCaptor<GeoArticleRevisionDO> revCaptor = ArgumentCaptor.forClass(GeoArticleRevisionDO.class);
+        verify(articleRevisionMapper).insert(revCaptor.capture());
+        assertEquals(200L, revCaptor.getValue().getDraftId());
+        assertEquals(GeoArticleRevisionDO.SOURCE_AI_GENERATE, revCaptor.getValue().getSource());
     }
 
     @Test

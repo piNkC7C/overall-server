@@ -158,7 +158,7 @@ public class GeoEnterpriseKnowledgeController {
     }
 
     @PostMapping("/publish-project")
-    @Operation(summary = "发布资料整理草稿到正式知识库")
+    @Operation(summary = "发布资料整理草稿到正式知识库（再次发布覆盖；原知识库已删则新建并重绑）")
     @PreAuthorize("@ss.hasPermission('geo:enterprise-knowledge:update')")
     public CommonResult<GeoEnterpriseKnowledgePublishRespVO> publishProject(
             @Valid @RequestBody GeoEnterpriseKnowledgePublishReqVO reqVO) {

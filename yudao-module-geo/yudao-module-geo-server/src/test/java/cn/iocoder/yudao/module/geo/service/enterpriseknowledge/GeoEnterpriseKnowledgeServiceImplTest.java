@@ -174,11 +174,8 @@ class GeoEnterpriseKnowledgeServiceImplTest {
         verify(knowledgeBaseMapper).insert(kbCaptor.capture());
         assertEquals(88L, kbCaptor.getValue().getAimonitorProjectId());
         verify(revisionMapper).clearPublishedFlag(10L);
-        ArgumentCaptor<GeoEnterpriseKnowledgeRevisionDO> revCaptor =
-                ArgumentCaptor.forClass(GeoEnterpriseKnowledgeRevisionDO.class);
-        verify(revisionMapper).insert(revCaptor.capture());
-        assertEquals(GeoEnterpriseKnowledgeRevisionDO.SOURCE_PUBLISH, revCaptor.getValue().getSource());
-        assertTrue(Boolean.TRUE.equals(revCaptor.getValue().getPublishedToLibrary()));
+        // 发布不写修改记录（非内容改动）
+        verify(revisionMapper, never()).insert(any(GeoEnterpriseKnowledgeRevisionDO.class));
     }
 
     @Test
@@ -219,8 +216,70 @@ class GeoEnterpriseKnowledgeServiceImplTest {
         verify(revisionMapper).updateById(markCaptor.capture());
         assertEquals(55L, markCaptor.getValue().getId());
         assertTrue(Boolean.TRUE.equals(markCaptor.getValue().getPublishedToLibrary()));
+        // 按修订发布不改草稿最新正文
+        assertEquals("# Old", local.getDraftContent());
         verify(revisionMapper, never()).insert(any(GeoEnterpriseKnowledgeRevisionDO.class));
         verifyNoInteractions(algorithmClient);
+    }
+
+    @Test
+    void publishProject_whenBoundKbMissing_clearsPointerAndCreatesNew() {
+        GeoEnterpriseKnowledgeDO local = new GeoEnterpriseKnowledgeDO();
+        local.setId(10L);
+        local.setName("Acme");
+        local.setStatus("reviewing");
+        local.setDraftContent("# Body");
+        local.setPublishedKnowledgeBaseId(999L);
+        when(mapper.selectById(10L)).thenReturn(local);
+        when(knowledgeBaseMapper.selectById(999L)).thenReturn(null);
+        doAnswer(inv -> {
+            GeoKnowledgeBaseDO kb = inv.getArgument(0);
+            kb.setId(301L);
+            return 1;
+        }).when(knowledgeBaseMapper).insert(any(GeoKnowledgeBaseDO.class));
+        GeoKnowledgeBaseDO refreshed = new GeoKnowledgeBaseDO();
+        refreshed.setId(301L);
+        refreshed.setChunkCount(2);
+        when(knowledgeBaseMapper.selectById(301L)).thenReturn(refreshed);
+        doNothing().when(revisionMapper).clearPublishedFlag(10L);
+
+        GeoEnterpriseKnowledgePublishReqVO req = new GeoEnterpriseKnowledgePublishReqVO();
+        req.setId(10L);
+        GeoEnterpriseKnowledgePublishRespVO resp = service.publishProject(req);
+
+        assertEquals(301L, resp.getKnowledgeBaseId());
+        assertEquals(Boolean.FALSE, resp.getOverwritten());
+        assertEquals(Boolean.TRUE, resp.getReboundAfterMissing());
+        assertEquals(301L, local.getPublishedKnowledgeBaseId());
+        verify(knowledgeBaseMapper).insert(any(GeoKnowledgeBaseDO.class));
+        verify(knowledgeBaseService).refreshChunks(301L);
+    }
+
+    @Test
+    void publishProject_overwriteExistingKb() {
+        GeoEnterpriseKnowledgeDO local = new GeoEnterpriseKnowledgeDO();
+        local.setId(10L);
+        local.setName("Acme");
+        local.setDraftContent("# New");
+        local.setPublishedKnowledgeBaseId(200L);
+        when(mapper.selectById(10L)).thenReturn(local);
+        GeoKnowledgeBaseDO kb = new GeoKnowledgeBaseDO();
+        kb.setId(200L);
+        GeoKnowledgeBaseDO refreshed = new GeoKnowledgeBaseDO();
+        refreshed.setId(200L);
+        refreshed.setChunkCount(5);
+        when(knowledgeBaseMapper.selectById(200L)).thenReturn(kb, refreshed);
+        doNothing().when(revisionMapper).clearPublishedFlag(10L);
+
+        GeoEnterpriseKnowledgePublishReqVO req = new GeoEnterpriseKnowledgePublishReqVO();
+        req.setId(10L);
+        GeoEnterpriseKnowledgePublishRespVO resp = service.publishProject(req);
+
+        assertEquals(200L, resp.getKnowledgeBaseId());
+        assertEquals(Boolean.TRUE, resp.getOverwritten());
+        assertEquals(Boolean.FALSE, resp.getReboundAfterMissing());
+        verify(knowledgeBaseMapper).updateById(any(GeoKnowledgeBaseDO.class));
+        verify(knowledgeBaseMapper, never()).insert(any(GeoKnowledgeBaseDO.class));
     }
 
     @Test

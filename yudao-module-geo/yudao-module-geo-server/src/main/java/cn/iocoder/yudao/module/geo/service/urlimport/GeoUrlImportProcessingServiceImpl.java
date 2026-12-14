@@ -235,7 +235,7 @@ public class GeoUrlImportProcessingServiceImpl implements GeoUrlImportProcessing
                 }
 
                 latest.setStatus(newStatus);
-                // 已在本地确认入库的保持 imported 步骤
+                // 已在本地发布过资产的保持 imported 步骤
                 if (!isLocalImported(latest)) {
                     latest.setCurrentStep(newStep);
                 }
@@ -470,12 +470,40 @@ public class GeoUrlImportProcessingServiceImpl implements GeoUrlImportProcessing
             throw exception(URL_IMPORT_NOT_READY);
         }
         JSONObject importMeta = result.getJSONObject("import");
-        if (importMeta != null && "imported".equals(importMeta.getStr("status"))) {
-            return Map.of(
-                    "knowledge_base", StrUtil.blankToDefault(analysis.getStr("library_name"), ""),
-                    "keywords", 0,
-                    "titles", 0);
+        if (importMeta == null) {
+            importMeta = new JSONObject();
         }
+        int previousCommitCount = Math.max(0, importMeta.getInt("commit_count", 0));
+        // 兼容旧数据：仅有 status=imported、无 commit_count 时视为已发布过 1 次
+        if (previousCommitCount <= 0 && "imported".equals(importMeta.getStr("status"))) {
+            previousCommitCount = 1;
+        }
+        int nextCommitCount = previousCommitCount + 1;
+
+        Long boundKbId = importMeta.getLong("knowledge_base_id");
+        Long boundKwLibId = importMeta.getLong("keyword_library_id");
+        Long boundTitleLibId = importMeta.getLong("title_library_id");
+        GeoKnowledgeBaseDO boundKb = boundKbId != null ? knowledgeBaseMapper.selectById(boundKbId) : null;
+        GeoKeywordLibraryDO boundKwLib = boundKwLibId != null ? keywordLibraryMapper.selectById(boundKwLibId) : null;
+        GeoTitleLibraryDO boundTitleLib = boundTitleLibId != null ? titleLibraryMapper.selectById(boundTitleLibId) : null;
+        // 幽灵指针：目标已删则清空，按首次新建
+        if (boundKbId != null && boundKb == null) {
+            importMeta.set("knowledge_base_id", null);
+            boundKbId = null;
+        }
+        if (boundKwLibId != null && boundKwLib == null) {
+            importMeta.set("keyword_library_id", null);
+            boundKwLibId = null;
+        }
+        if (boundTitleLibId != null && boundTitleLib == null) {
+            importMeta.set("title_library_id", null);
+            boundTitleLibId = null;
+        }
+        boolean hadAnyBind = boundKbId != null || boundKwLibId != null || boundTitleLibId != null
+                || previousCommitCount > 0;
+        boolean overwritten = boundKb != null || boundKwLib != null || boundTitleLib != null;
+        boolean reboundAfterMissing = previousCommitCount > 0 && !overwritten
+                && boundKb == null && boundKwLib == null && boundTitleLib == null;
 
         Long aimonitorProjectId = reqVO != null ? reqVO.getAimonitorProjectId() : null;
         boolean includeKnowledge = reqVO == null || reqVO.getIncludeKnowledge() == null
@@ -492,12 +520,15 @@ public class GeoUrlImportProcessingServiceImpl implements GeoUrlImportProcessing
             job.setProjectName(StrUtil.maxLength(baseName, 128));
         }
 
+        // 再次发布覆盖：始终用同一 baseName，不再追加 ·N
         String knowledgeName = "";
         String keywordName = buildTypedLibraryName(baseName, "关键词库");
         String titleName = buildTypedLibraryName(baseName, "标题库");
         int keywordCount = 0;
         int titleCount = 0;
-        Long keywordLibraryId = null;
+        Long knowledgeBaseId = boundKbId;
+        Long keywordLibraryId = boundKwLibId;
+        Long titleLibraryId = boundTitleLibId;
 
         List<String> keywordsToCommit = resolveSelectedStrings(
                 reqVO != null ? reqVO.getSelectedKeywords() : null,
@@ -509,39 +540,59 @@ public class GeoUrlImportProcessingServiceImpl implements GeoUrlImportProcessing
         try {
             if (includeKnowledge && outputs.contains("knowledge") && StrUtil.isNotBlank(analysis.getStr("knowledge_markdown"))) {
                 knowledgeName = buildTypedLibraryName(baseName, "知识库");
-                GeoKnowledgeBaseDO kb = new GeoKnowledgeBaseDO();
-                kb.setName(knowledgeName);
-                kb.setDescription("");
-                kb.setContent(analysis.getStr("knowledge_markdown"));
-                kb.setFileType("markdown");
-                kb.setAimonitorProjectId(aimonitorProjectId);
-                kb.setSourceName(baseName);
-                kb.setSourceUrl(job.getNormalizedUrl());
-                kb.setSourceType("url_import");
-                kb.setReviewStatus("draft");
-                kb.setRiskLevel("low");
-                kb.setCharacterCount(kb.getContent() != null ? kb.getContent().length() : 0);
-                kb.setWordCount(0);
-                kb.setChunkCount(0);
-                kb.setVectorizedChunkCount(0);
-                knowledgeBaseMapper.insert(kb);
+                String content = analysis.getStr("knowledge_markdown");
+                if (boundKb != null) {
+                    boundKb.setName(knowledgeName);
+                    boundKb.setContent(content);
+                    boundKb.setCharacterCount(content != null ? content.length() : 0);
+                    boundKb.setReviewStatus("draft");
+                    // 再次发布不改已有监测绑定；首次写入才用请求里的 aimonitorProjectId
+                    knowledgeBaseMapper.updateById(boundKb);
+                    knowledgeBaseId = boundKb.getId();
+                } else {
+                    GeoKnowledgeBaseDO kb = new GeoKnowledgeBaseDO();
+                    kb.setName(knowledgeName);
+                    kb.setDescription("");
+                    kb.setContent(content);
+                    kb.setFileType("markdown");
+                    kb.setAimonitorProjectId(aimonitorProjectId);
+                    kb.setSourceName(baseName);
+                    kb.setSourceUrl(job.getNormalizedUrl());
+                    kb.setSourceType("url_import");
+                    kb.setReviewStatus("draft");
+                    kb.setRiskLevel("low");
+                    kb.setCharacterCount(content != null ? content.length() : 0);
+                    kb.setWordCount(0);
+                    kb.setChunkCount(0);
+                    kb.setVectorizedChunkCount(0);
+                    knowledgeBaseMapper.insert(kb);
+                    knowledgeBaseId = kb.getId();
+                }
                 try {
-                    knowledgeBaseService.refreshChunks(kb.getId());
+                    knowledgeBaseService.refreshChunks(knowledgeBaseId);
                 } catch (Exception chunkEx) {
                     log.warn("[commit][jobId={} kbId={}] 知识库自动切片失败，已保留知识库记录",
-                            job.getId(), kb.getId(), chunkEx);
+                            job.getId(), knowledgeBaseId, chunkEx);
                 }
             }
 
             if (outputs.contains("keywords") && !keywordsToCommit.isEmpty()) {
                 boolean isPasted = "pasted".equals(job.getSourceMode());
-                GeoKeywordLibraryDO lib = new GeoKeywordLibraryDO();
-                lib.setName(keywordName);
-                lib.setSource(isPasted ? "pasted_import" : "url_import");
-                lib.setDescription("");
-                lib.setAimonitorProjectId(aimonitorProjectId);
-                lib.setKeywordCount(0);
-                keywordLibraryMapper.insert(lib);
+                GeoKeywordLibraryDO lib;
+                if (boundKwLib != null) {
+                    lib = boundKwLib;
+                    lib.setName(keywordName);
+                    keywordMapper.delete(new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<GeoKeywordDO>()
+                            .eq(GeoKeywordDO::getLibraryId, lib.getId()));
+                } else {
+                    lib = new GeoKeywordLibraryDO();
+                    lib.setName(keywordName);
+                    lib.setSource(isPasted ? "pasted_import" : "url_import");
+                    lib.setDescription("");
+                    lib.setAimonitorProjectId(aimonitorProjectId);
+                    lib.setKeywordCount(0);
+                    keywordLibraryMapper.insert(lib);
+                }
                 keywordLibraryId = lib.getId();
                 for (String name : keywordsToCommit) {
                     GeoKeywordDO kw = new GeoKeywordDO();
@@ -556,15 +607,27 @@ public class GeoUrlImportProcessingServiceImpl implements GeoUrlImportProcessing
 
             if (outputs.contains("titles") && !titlesToCommit.isEmpty()) {
                 boolean isPasted = "pasted".equals(job.getSourceMode());
-                GeoTitleLibraryDO lib = new GeoTitleLibraryDO();
-                lib.setName(titleName);
-                lib.setSource(isPasted ? "pasted_import" : "url_import");
-                lib.setDescription("");
-                lib.setAimonitorProjectId(aimonitorProjectId);
-                lib.setTitleCount(0);
-                lib.setKeywordLibraryId(keywordLibraryId);
-                lib.setIsAiGenerated(true);
-                titleLibraryMapper.insert(lib);
+                // 标题库 keywordLibraryId 指向本次关键词库（若本轮未勾选词库则沿用绑定）
+                Long titleKwLibId = keywordLibraryId != null ? keywordLibraryId : boundKwLibId;
+                GeoTitleLibraryDO lib;
+                if (boundTitleLib != null) {
+                    lib = boundTitleLib;
+                    lib.setName(titleName);
+                    lib.setKeywordLibraryId(titleKwLibId);
+                    titleMapper.delete(new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<GeoTitleDO>()
+                            .eq(GeoTitleDO::getLibraryId, lib.getId()));
+                } else {
+                    lib = new GeoTitleLibraryDO();
+                    lib.setName(titleName);
+                    lib.setSource(isPasted ? "pasted_import" : "url_import");
+                    lib.setDescription("");
+                    lib.setAimonitorProjectId(aimonitorProjectId);
+                    lib.setTitleCount(0);
+                    lib.setKeywordLibraryId(titleKwLibId);
+                    lib.setIsAiGenerated(true);
+                    titleLibraryMapper.insert(lib);
+                }
+                titleLibraryId = lib.getId();
                 for (String title : titlesToCommit) {
                     GeoTitleDO row = new GeoTitleDO();
                     row.setLibraryId(lib.getId());
@@ -577,21 +640,42 @@ public class GeoUrlImportProcessingServiceImpl implements GeoUrlImportProcessing
                 titleLibraryMapper.updateById(lib);
             }
         } catch (Exception ex) {
+            log.warn("[commit][jobId={}] 发布资产库失败", job.getId(), ex);
             throw exception(URL_IMPORT_COMMIT_FAILED);
         }
 
-        importMeta = importMeta == null ? new JSONObject() : importMeta;
+        // 仅回写本次勾选创建/覆盖的 id；未勾选的保留原绑定
+        if (knowledgeBaseId != null) {
+            importMeta.set("knowledge_base_id", knowledgeBaseId);
+        }
+        if (keywordLibraryId != null) {
+            importMeta.set("keyword_library_id", keywordLibraryId);
+        }
+        if (titleLibraryId != null) {
+            importMeta.set("title_library_id", titleLibraryId);
+        }
         importMeta.set("status", "imported");
+        importMeta.set("commit_count", nextCommitCount);
+        importMeta.set("last_committed_at", LocalDateTime.now().toString());
         result.set("import", importMeta);
         job.setResultJson(result.toString());
         job.setCurrentStep("imported");
         jobMapper.updateById(job);
-        appendLog(job.getId(), "imported", "info", "geoUrlImport.log.commitDone", LocalDateTime.now());
+        appendLog(job.getId(), "imported", "info",
+                hadAnyBind ? "geoUrlImport.log.republishDone" : "geoUrlImport.log.commitDone",
+                LocalDateTime.now());
 
         Map<String, Object> summary = new LinkedHashMap<>();
         summary.put("knowledge_base", knowledgeName);
+        summary.put("knowledge_base_id", knowledgeBaseId);
+        summary.put("keyword_library_id", keywordLibraryId);
+        summary.put("title_library_id", titleLibraryId);
         summary.put("keywords", keywordCount);
         summary.put("titles", titleCount);
+        summary.put("republish", hadAnyBind);
+        summary.put("overwritten", overwritten);
+        summary.put("rebound_after_missing", reboundAfterMissing);
+        summary.put("commit_count", nextCommitCount);
         return summary;
     }
 

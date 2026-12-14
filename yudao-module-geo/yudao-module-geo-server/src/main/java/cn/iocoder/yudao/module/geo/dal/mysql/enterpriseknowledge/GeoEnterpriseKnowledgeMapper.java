@@ -19,4 +19,14 @@ public interface GeoEnterpriseKnowledgeMapper extends BaseMapperX<GeoEnterpriseK
                 .orderByDesc(GeoEnterpriseKnowledgeDO::getId));
     }
 
+    /** 知识库删除时解绑资料整理项目上的发布指针 */
+    default int clearPublishedKnowledgeBaseId(Long knowledgeBaseId) {
+        if (knowledgeBaseId == null) {
+            return 0;
+        }
+        return update(null, new com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper<GeoEnterpriseKnowledgeDO>()
+                .eq("published_knowledge_base_id", knowledgeBaseId)
+                .set("published_knowledge_base_id", null));
+    }
+
 }

@@ -18,8 +18,6 @@ public class GeoArticleSaveReqVO {
     @Schema(description = "关联 AI 监测项目编号")
     private Long aimonitorProjectId;
 
-    @Schema(description = "内容分类编号")
-    private Long categoryId;
 
     @Schema(description = "署名作者编号")
     private Long authorId;
@@ -52,9 +50,5 @@ public class GeoArticleSaveReqVO {
     @Schema(description = "封面/首图 URL")
     @Size(max = 1024)
     private String coverImage;
-
-    @Schema(description = "文章语言")
-    @Size(max = 20)
-    private String language;
 
 }

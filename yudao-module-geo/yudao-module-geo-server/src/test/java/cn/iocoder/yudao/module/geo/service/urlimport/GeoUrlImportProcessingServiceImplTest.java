@@ -1,11 +1,21 @@
 package cn.iocoder.yudao.module.geo.service.urlimport;
 
 import cn.iocoder.yudao.framework.common.util.json.JsonUtils;
+import cn.iocoder.yudao.module.geo.controller.admin.urlimport.vo.GeoUrlImportCommitReqVO;
 import cn.iocoder.yudao.module.geo.controller.admin.urlimport.vo.GeoUrlImportJobSaveReqVO;
+import cn.iocoder.yudao.module.geo.dal.dataobject.keyword.GeoKeywordLibraryDO;
+import cn.iocoder.yudao.module.geo.dal.dataobject.knowledge.GeoKnowledgeBaseDO;
+import cn.iocoder.yudao.module.geo.dal.dataobject.title.GeoTitleLibraryDO;
 import cn.iocoder.yudao.module.geo.dal.dataobject.urlimport.GeoUrlImportJobDO;
 import cn.iocoder.yudao.module.geo.dal.dataobject.urlimport.GeoUrlImportJobLogDO;
+import cn.iocoder.yudao.module.geo.dal.mysql.keyword.GeoKeywordLibraryMapper;
+import cn.iocoder.yudao.module.geo.dal.mysql.keyword.GeoKeywordMapper;
+import cn.iocoder.yudao.module.geo.dal.mysql.knowledge.GeoKnowledgeBaseMapper;
+import cn.iocoder.yudao.module.geo.dal.mysql.title.GeoTitleLibraryMapper;
+import cn.iocoder.yudao.module.geo.dal.mysql.title.GeoTitleMapper;
 import cn.iocoder.yudao.module.geo.dal.mysql.urlimport.GeoUrlImportJobLogMapper;
 import cn.iocoder.yudao.module.geo.dal.mysql.urlimport.GeoUrlImportJobMapper;
+import cn.iocoder.yudao.module.geo.service.knowledge.GeoKnowledgeBaseService;
 import cn.iocoder.yudao.module.geo.service.urlimport.algorithm.GeoUrlImportAlgorithmClient;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -19,6 +29,7 @@ import org.springframework.context.i18n.LocaleContextHolder;
 
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 import static cn.iocoder.yudao.framework.test.core.util.AssertUtils.assertServiceException;
 import static cn.iocoder.yudao.module.geo.enums.ErrorCodeConstants.URL_IMPORT_PASTED_CONTENT_REQUIRED;
@@ -39,6 +50,18 @@ class GeoUrlImportProcessingServiceImplTest {
     private GeoUrlImportJobLogMapper jobLogMapper;
     @Mock
     private GeoUrlImportAlgorithmClient algorithmClient;
+    @Mock
+    private GeoKnowledgeBaseMapper knowledgeBaseMapper;
+    @Mock
+    private GeoKnowledgeBaseService knowledgeBaseService;
+    @Mock
+    private GeoKeywordLibraryMapper keywordLibraryMapper;
+    @Mock
+    private GeoKeywordMapper keywordMapper;
+    @Mock
+    private GeoTitleLibraryMapper titleLibraryMapper;
+    @Mock
+    private GeoTitleMapper titleMapper;
 
     @BeforeEach
     void setUpLocale() {
@@ -155,6 +178,121 @@ class GeoUrlImportProcessingServiceImplTest {
         // 仅新增 log id 2 和 3，id 1 不重复插入
         verify(jobLogMapper, times(2)).insert(any(GeoUrlImportJobLogDO.class));
         verify(jobMapper).updateById(any(GeoUrlImportJobDO.class));
+    }
+
+    @Test
+    void commit_firstPublish_writesAssetIds() {
+        GeoUrlImportJobDO job = readyJob(null, null, null, 0, "preview");
+        doAnswer(inv -> {
+            GeoKnowledgeBaseDO kb = inv.getArgument(0);
+            kb.setId(501L);
+            return 1;
+        }).when(knowledgeBaseMapper).insert(any(GeoKnowledgeBaseDO.class));
+        doAnswer(inv -> {
+            GeoKeywordLibraryDO lib = inv.getArgument(0);
+            lib.setId(601L);
+            return 1;
+        }).when(keywordLibraryMapper).insert(any(GeoKeywordLibraryDO.class));
+        doAnswer(inv -> {
+            GeoTitleLibraryDO lib = inv.getArgument(0);
+            lib.setId(701L);
+            return 1;
+        }).when(titleLibraryMapper).insert(any(GeoTitleLibraryDO.class));
+
+        Map<String, Object> summary = service.commit(job, new GeoUrlImportCommitReqVO());
+
+        assertEquals(501L, summary.get("knowledge_base_id"));
+        assertEquals(601L, summary.get("keyword_library_id"));
+        assertEquals(701L, summary.get("title_library_id"));
+        assertEquals(Boolean.FALSE, summary.get("overwritten"));
+        assertTrue(job.getResultJson().contains("\"knowledge_base_id\":501"));
+        verify(knowledgeBaseMapper).insert(any(GeoKnowledgeBaseDO.class));
+        verify(knowledgeBaseService).refreshChunks(501L);
+    }
+
+    @Test
+    void commit_republish_overwritesSameIdsWithoutInsert() {
+        GeoKnowledgeBaseDO kb = new GeoKnowledgeBaseDO();
+        kb.setId(501L);
+        GeoKeywordLibraryDO kw = new GeoKeywordLibraryDO();
+        kw.setId(601L);
+        GeoTitleLibraryDO title = new GeoTitleLibraryDO();
+        title.setId(701L);
+        when(knowledgeBaseMapper.selectById(501L)).thenReturn(kb);
+        when(keywordLibraryMapper.selectById(601L)).thenReturn(kw);
+        when(titleLibraryMapper.selectById(701L)).thenReturn(title);
+
+        GeoUrlImportJobDO job = readyJob(501L, 601L, 701L, 1, "imported");
+        Map<String, Object> summary = service.commit(job, new GeoUrlImportCommitReqVO());
+
+        assertEquals(501L, summary.get("knowledge_base_id"));
+        assertEquals(Boolean.TRUE, summary.get("overwritten"));
+        verify(knowledgeBaseMapper, never()).insert(any(GeoKnowledgeBaseDO.class));
+        verify(keywordLibraryMapper, never()).insert(any(GeoKeywordLibraryDO.class));
+        verify(titleLibraryMapper, never()).insert(any(GeoTitleLibraryDO.class));
+        verify(knowledgeBaseMapper).updateById(any(GeoKnowledgeBaseDO.class));
+        verify(keywordMapper).delete(any());
+        verify(titleMapper).delete(any());
+    }
+
+    @Test
+    void commit_whenBoundKbDeleted_createsNewAndClearsGhost() {
+        when(knowledgeBaseMapper.selectById(501L)).thenReturn(null);
+        doAnswer(inv -> {
+            GeoKnowledgeBaseDO kb = inv.getArgument(0);
+            kb.setId(502L);
+            return 1;
+        }).when(knowledgeBaseMapper).insert(any(GeoKnowledgeBaseDO.class));
+        doAnswer(inv -> {
+            GeoKeywordLibraryDO lib = inv.getArgument(0);
+            lib.setId(602L);
+            return 1;
+        }).when(keywordLibraryMapper).insert(any(GeoKeywordLibraryDO.class));
+        doAnswer(inv -> {
+            GeoTitleLibraryDO lib = inv.getArgument(0);
+            lib.setId(702L);
+            return 1;
+        }).when(titleLibraryMapper).insert(any(GeoTitleLibraryDO.class));
+
+        GeoUrlImportJobDO job = readyJob(501L, null, null, 1, "imported");
+        Map<String, Object> summary = service.commit(job, new GeoUrlImportCommitReqVO());
+
+        assertEquals(502L, summary.get("knowledge_base_id"));
+        assertEquals(Boolean.TRUE, summary.get("rebound_after_missing"));
+        verify(knowledgeBaseMapper).insert(any(GeoKnowledgeBaseDO.class));
+    }
+
+    private static GeoUrlImportJobDO readyJob(Long kbId, Long kwId, Long titleId, int commitCount, String importStatus) {
+        GeoUrlImportJobDO job = new GeoUrlImportJobDO();
+        job.setId(2001L);
+        job.setProjectName("Acme");
+        job.setSourceMode("url");
+        job.setNormalizedUrl("https://example.com");
+        job.setOutputsJson("[\"knowledge\",\"keywords\",\"titles\"]");
+        job.setOptionsJson("{\"outputs\":[\"knowledge\",\"keywords\",\"titles\"]}");
+        StringBuilder importJson = new StringBuilder("{\"status\":\"")
+                .append(importStatus).append("\",\"commit_count\":").append(commitCount);
+        if (kbId != null) {
+            importJson.append(",\"knowledge_base_id\":").append(kbId);
+        }
+        if (kwId != null) {
+            importJson.append(",\"keyword_library_id\":").append(kwId);
+        }
+        if (titleId != null) {
+            importJson.append(",\"title_library_id\":").append(titleId);
+        }
+        importJson.append('}');
+        job.setResultJson("""
+                {
+                  "analysis": {
+                    "knowledge_markdown": "# Acme",
+                    "keywords": ["chiller"],
+                    "titles": ["Acme Guide"]
+                  },
+                  "import": %s
+                }
+                """.formatted(importJson));
+        return job;
     }
 
 }

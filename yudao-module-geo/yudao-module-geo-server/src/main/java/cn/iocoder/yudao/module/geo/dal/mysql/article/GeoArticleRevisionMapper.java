@@ -10,15 +10,15 @@ import java.util.List;
 @Mapper
 public interface GeoArticleRevisionMapper extends BaseMapperX<GeoArticleRevisionDO> {
 
-    default List<GeoArticleRevisionDO> selectListByArticleId(Long articleId) {
+    default List<GeoArticleRevisionDO> selectListByDraftId(Long draftId) {
         return selectList(new LambdaQueryWrapperX<GeoArticleRevisionDO>()
-                .eq(GeoArticleRevisionDO::getArticleId, articleId)
+                .eq(GeoArticleRevisionDO::getDraftId, draftId)
                 .orderByDesc(GeoArticleRevisionDO::getId));
     }
 
-    default void clearPublishedFlag(Long articleId) {
+    default void clearPublishedFlag(Long draftId) {
         List<GeoArticleRevisionDO> rows = selectList(new LambdaQueryWrapperX<GeoArticleRevisionDO>()
-                .eq(GeoArticleRevisionDO::getArticleId, articleId)
+                .eq(GeoArticleRevisionDO::getDraftId, draftId)
                 .eq(GeoArticleRevisionDO::getPublishedToLibrary, true));
         for (GeoArticleRevisionDO row : rows) {
             GeoArticleRevisionDO update = new GeoArticleRevisionDO();
@@ -28,9 +28,9 @@ public interface GeoArticleRevisionMapper extends BaseMapperX<GeoArticleRevision
         }
     }
 
-    default void deleteByArticleId(Long articleId) {
+    default void deleteByDraftId(Long draftId) {
         delete(new LambdaQueryWrapperX<GeoArticleRevisionDO>()
-                .eq(GeoArticleRevisionDO::getArticleId, articleId));
+                .eq(GeoArticleRevisionDO::getDraftId, draftId));
     }
 
 }

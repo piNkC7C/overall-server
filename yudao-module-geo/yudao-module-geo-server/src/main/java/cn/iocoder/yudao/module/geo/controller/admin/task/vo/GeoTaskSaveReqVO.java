@@ -43,8 +43,6 @@ public class GeoTaskSaveReqVO {
     @Schema(description = "指定作者编号")
     private Long authorId;
 
-    @Schema(description = "内容分类编号")
-    private Long categoryId;
 
     @Schema(description = "引用的提示词模板编号")
     private Long promptId;

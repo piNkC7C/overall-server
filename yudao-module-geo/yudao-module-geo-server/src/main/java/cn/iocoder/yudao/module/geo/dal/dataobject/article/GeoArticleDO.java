@@ -18,26 +18,35 @@ import java.time.LocalDateTime;
 @EqualsAndHashCode(callSuper = true)
 public class GeoArticleDO extends TenantBaseDO {
 
-    public static final String ORIGIN_TASK = "task";
+    /** 从草稿池发布 */
+    public static final String ORIGIN_AI = "ai";
+    /** 内容库手动创建 */
     public static final String ORIGIN_MANUAL = "manual";
+    /** @deprecated 历史值，迁移后统一为 ai */
+    public static final String ORIGIN_TASK = "task";
 
     public static final String STATUS_DRAFT = "draft";
     public static final String STATUS_PUBLISHED = "published";
 
+    /** @deprecated 内容库不再使用审核态；保留字段兼容历史数据 */
     public static final String REVIEW_PENDING = "pending";
+    /** @deprecated 内容库不再使用审核态 */
     public static final String REVIEW_APPROVED = "approved";
+    /** @deprecated 内容库不再使用审核态 */
     public static final String REVIEW_REJECTED = "rejected";
 
     @TableId
     private Long id;
     /** 来源生产任务编号 */
     private Long taskId;
+    /** 来源草稿编号 */
+    private Long draftId;
+    /** 发布时对应的草稿修订编号 */
+    private Long publishedRevisionId;
     /** 来源标题编号 */
     private Long titleId;
     /** 关联 AI 监测项目编号 */
     private Long aimonitorProjectId;
-    /** 内容分类编号 */
-    private Long categoryId;
     /** 署名作者编号 */
     private Long authorId;
     /** 文章标题 */
@@ -56,7 +65,7 @@ public class GeoArticleDO extends TenantBaseDO {
     private String coverImage;
     /** 文章语言 */
     private String language;
-    /** 来源类型：task / manual */
+    /** 来源类型：ai / manual */
     private String contentOrigin;
     /** 发布状态：draft / published */
     private String status;

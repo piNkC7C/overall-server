@@ -15,14 +15,14 @@ public class GeoArticleRespVO {
     private Long taskId;
     @Schema(description = "来源生产任务名称")
     private String taskName;
+    @Schema(description = "来源草稿编号")
+    private Long draftId;
+    @Schema(description = "发布时对应的草稿修订编号")
+    private Long publishedRevisionId;
     @Schema(description = "来源标题编号")
     private Long titleId;
     @Schema(description = "关联 AI 监测项目编号")
     private Long aimonitorProjectId;
-    @Schema(description = "内容分类编号")
-    private Long categoryId;
-    @Schema(description = "内容分类名称")
-    private String categoryName;
     @Schema(description = "署名作者编号")
     private Long authorId;
     @Schema(description = "署名作者姓名")
@@ -43,7 +43,7 @@ public class GeoArticleRespVO {
     private String coverImage;
     @Schema(description = "文章语言")
     private String language;
-    @Schema(description = "来源类型：task/manual")
+    @Schema(description = "来源类型：ai/manual")
     private String contentOrigin;
     @Schema(description = "发布状态：draft/published")
     private String status;

@@ -78,7 +78,7 @@ public class GeoEnterpriseKnowledgeDetailRespVO {
         private Long id;
         @Schema(description = "修订摘要")
         private String summary;
-        @Schema(description = "修订来源：ai_generate/manual/restore/publish")
+        @Schema(description = "修订来源：ai_generate/manual/restore（publish 历史数据可能仍存在）")
         private String source;
         @Schema(description = "该版本 Markdown 正文")
         private String content;

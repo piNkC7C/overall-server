@@ -21,13 +21,17 @@ public interface GeoArticleMapper extends BaseMapperX<GeoArticleDO> {
                 .eq(GeoArticleDO::getTrashed, trashed)
                 .eqIfPresent(GeoArticleDO::getTaskId, reqVO.getTaskId())
                 .eqIfPresent(GeoArticleDO::getAimonitorProjectId, reqVO.getAimonitorProjectId())
-                .eqIfPresent(GeoArticleDO::getCategoryId, reqVO.getCategoryId())
                 .eqIfPresent(GeoArticleDO::getAuthorId, reqVO.getAuthorId())
-                .eqIfPresent(GeoArticleDO::getStatus, reqVO.getStatus())
-                .eqIfPresent(GeoArticleDO::getReviewStatus, reqVO.getReviewStatus())
-                .eqIfPresent(GeoArticleDO::getLanguage, reqVO.getLanguage())
-                .eqIfPresent(GeoArticleDO::getContentOrigin, reqVO.getContentOrigin())
                 .orderByDesc(GeoArticleDO::getId);
+        // ai = 当前 ai + 历史 task；manual 精确匹配
+        if (StrUtil.isNotBlank(reqVO.getContentOrigin())) {
+            String origin = reqVO.getContentOrigin().trim();
+            if (GeoArticleDO.ORIGIN_AI.equals(origin) || GeoArticleDO.ORIGIN_TASK.equals(origin)) {
+                wrapper.in(GeoArticleDO::getContentOrigin, GeoArticleDO.ORIGIN_AI, GeoArticleDO.ORIGIN_TASK);
+            } else {
+                wrapper.eq(GeoArticleDO::getContentOrigin, origin);
+            }
+        }
         if (StrUtil.isNotBlank(reqVO.getSearch())) {
             String kw = reqVO.getSearch().trim();
             wrapper.and(w -> w.like(GeoArticleDO::getTitle, kw)
@@ -65,13 +69,6 @@ public interface GeoArticleMapper extends BaseMapperX<GeoArticleDO> {
                 .eq(GeoArticleDO::getTrashed, true));
     }
 
-    default long selectCountActiveByTaskAndDraft(Long taskId) {
-        return selectCount(new LambdaQueryWrapperX<GeoArticleDO>()
-                .eq(GeoArticleDO::getTaskId, taskId)
-                .eq(GeoArticleDO::getTrashed, false)
-                .eq(GeoArticleDO::getReviewStatus, GeoArticleDO.REVIEW_PENDING));
-    }
-
     default long selectCountActiveCreatedSince(LocalDateTime since) {
         return selectCount(new LambdaQueryWrapperX<GeoArticleDO>()
                 .eq(GeoArticleDO::getTrashed, false)
@@ -81,6 +78,27 @@ public interface GeoArticleMapper extends BaseMapperX<GeoArticleDO> {
     default int deleteAllTrashed() {
         return delete(new LambdaQueryWrapperX<GeoArticleDO>()
                 .eq(GeoArticleDO::getTrashed, true));
+    }
+
+    /** 进回收站并清空 draft_id，避免与草稿双溯源 */
+    default int markTrashedAndClearDraft(Long id, LocalDateTime trashedTime) {
+        if (id == null) {
+            return 0;
+        }
+        return update(null, new com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper<GeoArticleDO>()
+                .eq("id", id)
+                .set("trashed", true)
+                .set("trashed_time", trashedTime)
+                .set("draft_id", null));
+    }
+
+    default int clearDraftId(Long id) {
+        if (id == null) {
+            return 0;
+        }
+        return update(null, new com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper<GeoArticleDO>()
+                .eq("id", id)
+                .set("draft_id", null));
     }
 
 }

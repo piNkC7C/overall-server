@@ -16,8 +16,8 @@ public interface ErrorCodeConstants {
 
     ErrorCode URL_IMPORT_NOT_EXISTS = new ErrorCode(1_072_002_000, "URL import job was not found.");
     ErrorCode URL_IMPORT_INVALID_URL = new ErrorCode(1_072_002_001, "The URL is invalid or not allowed.");
-    ErrorCode URL_IMPORT_NOT_READY = new ErrorCode(1_072_002_002, "The import job is not ready to commit.");
-    ErrorCode URL_IMPORT_COMMIT_FAILED = new ErrorCode(1_072_002_003, "Failed to commit import results.");
+    ErrorCode URL_IMPORT_NOT_READY = new ErrorCode(1_072_002_002, "The collection job is not ready to publish assets.");
+    ErrorCode URL_IMPORT_COMMIT_FAILED = new ErrorCode(1_072_002_003, "Failed to publish assets from the collection.");
     ErrorCode URL_IMPORT_ALGORITHM_NOT_CONFIGURED = new ErrorCode(1_072_002_004, "AI collection algorithm service is not configured.");
     ErrorCode URL_IMPORT_ALGORITHM_CALL_FAILED = new ErrorCode(1_072_002_005, "Failed to call AI collection algorithm service.");
     ErrorCode URL_IMPORT_PASTED_CONTENT_REQUIRED = new ErrorCode(1_072_002_006, "Pasted content is required.");
@@ -52,21 +52,20 @@ public interface ErrorCodeConstants {
     ErrorCode TASK_NOT_EXISTS = new ErrorCode(1_072_004_000, "Content production task was not found.");
     ErrorCode TASK_TITLE_LIBRARY_EMPTY = new ErrorCode(1_072_004_001, "No available titles left in the selected title library.");
     ErrorCode TASK_ARTICLE_LIMIT_REACHED = new ErrorCode(1_072_004_002, "This task has reached its article generation limit.");
-    ErrorCode TASK_DRAFT_LIMIT_REACHED = new ErrorCode(1_072_004_003, "This task has reached its draft pool limit. Finalize existing drafts first.");
+    ErrorCode TASK_DRAFT_LIMIT_REACHED = new ErrorCode(1_072_004_003, "This task has reached its draft pool limit. Publish existing drafts to the content library first.");
     ErrorCode TASK_ALREADY_RUNNING = new ErrorCode(1_072_004_004, "This task is already generating an article.");
     ErrorCode TASK_ALGORITHM_NOT_CONFIGURED = new ErrorCode(1_072_004_005, "Content generation algorithm service is not configured.");
     ErrorCode TASK_ALGORITHM_CALL_FAILED = new ErrorCode(1_072_004_006, "Failed to call content generation algorithm service.");
     ErrorCode TASK_TOO_MANY_KNOWLEDGE_BASES = new ErrorCode(1_072_004_007, "You can bind up to 5 knowledge bases per task.");
 
-    // ========== 内容库文章与分类 1-072-005-000 ==========
+    // ========== 内容库文章 / 草稿池 1-072-005-000 ==========
     ErrorCode ARTICLE_NOT_EXISTS = new ErrorCode(1_072_005_000, "Article was not found.");
     ErrorCode ARTICLE_NOT_APPROVED = new ErrorCode(1_072_005_001, "Only finalized articles can be published.");
     ErrorCode ARTICLE_IN_TRASH = new ErrorCode(1_072_005_002, "Article is in the trash.");
     ErrorCode ARTICLE_NOT_IN_TRASH = new ErrorCode(1_072_005_003, "Article is not in the trash.");
     ErrorCode ARTICLE_PUBLISH_CHANNEL_NOT_READY = new ErrorCode(1_072_005_004, "Social account publishing is not available yet.");
-    ErrorCode CONTENT_CATEGORY_NOT_EXISTS = new ErrorCode(1_072_005_010, "Content category was not found.");
-    ErrorCode CONTENT_CATEGORY_NAME_DUPLICATE = new ErrorCode(1_072_005_011, "A content category with this name already exists.");
     ErrorCode ARTICLE_WECHAT_HTML_FAILED = new ErrorCode(1_072_005_012, "Failed to export WeChat HTML.");
     ErrorCode ARTICLE_REVISION_NOT_EXISTS = new ErrorCode(1_072_005_013, "Article revision was not found.");
+    ErrorCode ARTICLE_DRAFT_NOT_EXISTS = new ErrorCode(1_072_005_014, "Draft was not found.");
 
 }

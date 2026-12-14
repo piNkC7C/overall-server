@@ -18,6 +18,7 @@ import cn.iocoder.yudao.module.geo.dal.dataobject.title.GeoTitleLibraryDO;
 import cn.iocoder.yudao.module.geo.dal.mysql.keyword.GeoKeywordLibraryMapper;
 import cn.iocoder.yudao.module.geo.dal.mysql.keyword.GeoKeywordMapper;
 import cn.iocoder.yudao.module.geo.dal.mysql.title.GeoTitleLibraryMapper;
+import cn.iocoder.yudao.module.geo.service.urlimport.GeoUrlImportBindSupport;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import jakarta.annotation.Resource;
 import org.springframework.stereotype.Service;
@@ -45,6 +46,8 @@ public class GeoKeywordLibraryServiceImpl implements GeoKeywordLibraryService {
     private GeoKeywordMapper keywordMapper;
     @Resource
     private GeoTitleLibraryMapper titleLibraryMapper;
+    @Resource
+    private GeoUrlImportBindSupport urlImportBindSupport;
     @Resource
     private AimonitorProjectApi aimonitorProjectApi;
 
@@ -79,6 +82,13 @@ public class GeoKeywordLibraryServiceImpl implements GeoKeywordLibraryService {
     @Transactional(rollbackFor = Exception.class)
     public void delete(Long id) {
         validateExists(id);
+        // 删库解绑：AI 采集指针 + 标题库上的 keyword_library_id
+        if (urlImportBindSupport != null) {
+            urlImportBindSupport.clearKeywordLibraryId(id);
+        }
+        titleLibraryMapper.update(null, new LambdaUpdateWrapper<GeoTitleLibraryDO>()
+                .eq(GeoTitleLibraryDO::getKeywordLibraryId, id)
+                .set(GeoTitleLibraryDO::getKeywordLibraryId, null));
         keywordMapper.delete(new LambdaQueryWrapperX<GeoKeywordDO>().eq(GeoKeywordDO::getLibraryId, id));
         mapper.deleteById(id);
     }

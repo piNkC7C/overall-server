@@ -19,22 +19,11 @@ public class GeoArticlePageReqVO extends PageParam {
     @Schema(description = "关联 AI 监测项目编号")
     private Long aimonitorProjectId;
 
-    @Schema(description = "内容分类编号")
-    private Long categoryId;
 
     @Schema(description = "署名作者编号")
     private Long authorId;
 
-    @Schema(description = "发布状态：draft/published")
-    private String status;
-
-    @Schema(description = "审核状态：pending/approved/rejected")
-    private String reviewStatus;
-
-    @Schema(description = "文章语言")
-    private String language;
-
-    @Schema(description = "来源类型：task/manual")
+    @Schema(description = "来源类型：ai / manual（ai 含历史 task）")
     private String contentOrigin;
 
     @Schema(description = "是否查看回收站")

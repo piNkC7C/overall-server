@@ -20,7 +20,7 @@ public class GeoTaskRunRespVO {
     @Schema(description = "标题文案")
     private String titleText;
     @Schema(description = "生成文章编号")
-    private Long articleId;
+    private Long draftId;
     @Schema(description = "耗时（毫秒）")
     private Long durationMs;
     @Schema(description = "错误信息")

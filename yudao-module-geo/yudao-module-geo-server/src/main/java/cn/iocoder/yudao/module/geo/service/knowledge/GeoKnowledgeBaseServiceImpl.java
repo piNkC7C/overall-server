@@ -14,9 +14,11 @@ import cn.iocoder.yudao.module.geo.controller.admin.keyword.vo.GeoProjectOptionR
 import cn.iocoder.yudao.module.geo.controller.admin.knowledge.vo.*;
 import cn.iocoder.yudao.module.geo.dal.dataobject.knowledge.GeoKnowledgeBaseDO;
 import cn.iocoder.yudao.module.geo.dal.dataobject.knowledge.GeoKnowledgeChunkDO;
+import cn.iocoder.yudao.module.geo.dal.mysql.enterpriseknowledge.GeoEnterpriseKnowledgeMapper;
 import cn.iocoder.yudao.module.geo.dal.mysql.knowledge.GeoKnowledgeBaseMapper;
 import cn.iocoder.yudao.module.geo.dal.mysql.knowledge.GeoKnowledgeChunkMapper;
 import cn.iocoder.yudao.module.geo.service.knowledge.algorithm.GeoKnowledgeBaseAlgorithmClient;
+import cn.iocoder.yudao.module.geo.service.urlimport.GeoUrlImportBindSupport;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
@@ -46,6 +48,10 @@ public class GeoKnowledgeBaseServiceImpl implements GeoKnowledgeBaseService {
     private GeoKnowledgeBaseMapper mapper;
     @Resource
     private GeoKnowledgeChunkMapper chunkMapper;
+    @Resource
+    private GeoEnterpriseKnowledgeMapper enterpriseKnowledgeMapper;
+    @Resource
+    private GeoUrlImportBindSupport urlImportBindSupport;
     @Resource
     private AimonitorProjectApi aimonitorProjectApi;
     @Resource
@@ -228,6 +234,11 @@ public class GeoKnowledgeBaseServiceImpl implements GeoKnowledgeBaseService {
     @Transactional(rollbackFor = Exception.class)
     public void delete(Long id) {
         validateExists(id);
+        // 删库解绑：资料整理发布指针 + AI 采集 result_json.import.knowledge_base_id
+        enterpriseKnowledgeMapper.clearPublishedKnowledgeBaseId(id);
+        if (urlImportBindSupport != null) {
+            urlImportBindSupport.clearKnowledgeBaseId(id);
+        }
         chunkMapper.deleteByKnowledgeBaseId(id);
         mapper.deleteById(id);
     }

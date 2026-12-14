@@ -1,4 +1,4 @@
--- GEO 内容生产任务（geo_task / geo_task_run）+ 内容库（geo_article / geo_content_category）
+-- GEO 内容生产任务（geo_task / geo_task_run）+ 内容库（geo_article；geo_content_category 表可保留但不作产品能力）
 -- 租户共享表（同 geo_site / geo_content）。幂等，可重复执行。
 SET NAMES utf8mb4;
 

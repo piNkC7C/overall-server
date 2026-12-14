@@ -15,9 +15,9 @@ import cn.iocoder.yudao.module.geo.controller.admin.task.vo.GeoTaskRunRespVO;
 import cn.iocoder.yudao.module.geo.controller.admin.task.vo.GeoTaskSaveReqVO;
 import cn.iocoder.yudao.module.geo.controller.admin.task.vo.GeoTaskSummaryRespVO;
 import cn.iocoder.yudao.module.geo.dal.dataobject.article.GeoArticleDO;
+import cn.iocoder.yudao.module.geo.dal.dataobject.article.GeoArticleDraftDO;
 import cn.iocoder.yudao.module.geo.dal.dataobject.article.GeoArticleRevisionDO;
 import cn.iocoder.yudao.module.geo.dal.dataobject.author.GeoAuthorDO;
-import cn.iocoder.yudao.module.geo.dal.dataobject.category.GeoContentCategoryDO;
 import cn.iocoder.yudao.module.geo.dal.dataobject.image.GeoImageDO;
 import cn.iocoder.yudao.module.geo.dal.dataobject.image.GeoImageLibraryDO;
 import cn.iocoder.yudao.module.geo.dal.dataobject.knowledge.GeoKnowledgeBaseDO;
@@ -26,10 +26,10 @@ import cn.iocoder.yudao.module.geo.dal.dataobject.task.GeoTaskDO;
 import cn.iocoder.yudao.module.geo.dal.dataobject.task.GeoTaskRunDO;
 import cn.iocoder.yudao.module.geo.dal.dataobject.title.GeoTitleDO;
 import cn.iocoder.yudao.module.geo.dal.dataobject.title.GeoTitleLibraryDO;
+import cn.iocoder.yudao.module.geo.dal.mysql.article.GeoArticleDraftMapper;
 import cn.iocoder.yudao.module.geo.dal.mysql.article.GeoArticleMapper;
 import cn.iocoder.yudao.module.geo.dal.mysql.article.GeoArticleRevisionMapper;
 import cn.iocoder.yudao.module.geo.dal.mysql.author.GeoAuthorMapper;
-import cn.iocoder.yudao.module.geo.dal.mysql.category.GeoContentCategoryMapper;
 import cn.iocoder.yudao.module.geo.dal.mysql.image.GeoImageLibraryMapper;
 import cn.iocoder.yudao.module.geo.dal.mysql.image.GeoImageMapper;
 import cn.iocoder.yudao.module.geo.dal.mysql.knowledge.GeoKnowledgeBaseMapper;
@@ -89,6 +89,8 @@ public class GeoTaskServiceImpl implements GeoTaskService {
     @Resource
     private GeoArticleMapper articleMapper;
     @Resource
+    private GeoArticleDraftMapper draftMapper;
+    @Resource
     private GeoArticleRevisionMapper articleRevisionMapper;
     @Resource
     private GeoTitleLibraryMapper titleLibraryMapper;
@@ -102,8 +104,6 @@ public class GeoTaskServiceImpl implements GeoTaskService {
     private GeoImageMapper imageMapper;
     @Resource
     private GeoAuthorMapper authorMapper;
-    @Resource
-    private GeoContentCategoryMapper categoryMapper;
     @Resource
     private GeoPromptMapper promptMapper;
     @Resource
@@ -174,18 +174,16 @@ public class GeoTaskServiceImpl implements GeoTaskService {
     public GeoTaskSummaryRespVO getSummary() {
         long totalTasks = taskMapper.selectCount();
         long activeTasks = taskMapper.selectCountByStatus(GeoTaskDO.STATUS_ACTIVE);
-        List<GeoArticleDO> activeArticles = articleMapper.selectAllActive();
-        long draftCount = activeArticles.stream()
-                .filter(a -> a.getTaskId() != null && !GeoArticleDO.REVIEW_APPROVED.equals(a.getReviewStatus()))
-                .count();
-        long finalCount = activeArticles.stream()
-                .filter(a -> a.getTaskId() != null && GeoArticleDO.REVIEW_APPROVED.equals(a.getReviewStatus()))
+        long generatedCount = draftMapper.selectCount();
+        long publishedCount = articleMapper.selectAllActive().stream()
+                .filter(a -> GeoArticleDO.ORIGIN_AI.equals(a.getContentOrigin())
+                        || GeoArticleDO.ORIGIN_TASK.equals(a.getContentOrigin()))
                 .count();
         GeoTaskSummaryRespVO vo = new GeoTaskSummaryRespVO();
         vo.setTotalTasks(totalTasks);
         vo.setActiveTasks(activeTasks);
-        vo.setDraftCount(draftCount);
-        vo.setFinalCount(finalCount);
+        vo.setGeneratedCount(generatedCount);
+        vo.setPublishedCount(publishedCount);
         return vo;
     }
 
@@ -284,7 +282,7 @@ public class GeoTaskServiceImpl implements GeoTaskService {
                 throw exception(TASK_ARTICLE_LIMIT_REACHED);
             }
             int draftLimit = task.getDraftLimit() == null ? 10 : task.getDraftLimit();
-            long currentDrafts = articleMapper.selectCountActiveByTaskAndDraft(taskId);
+            long currentDrafts = draftMapper.selectCountByTask(taskId);
             if (currentDrafts >= draftLimit) {
                 throw exception(TASK_DRAFT_LIMIT_REACHED);
             }
@@ -374,38 +372,30 @@ public class GeoTaskServiceImpl implements GeoTaskService {
                 }
             }
 
-            // 7. 落库为本地内容库初稿（AI 生成文章默认待人工审核）
+            // 7. 落库到草稿池（不进内容库；需在草稿池管理后发布）
             String finalTitle = StrUtil.blankToDefault(StrUtil.trim(generated.title()), StrUtil.trim(selectedTitle.getTitle()));
-            GeoArticleDO article = new GeoArticleDO();
-            article.setTaskId(taskId);
-            article.setTitleId(selectedTitle.getId());
-            article.setAimonitorProjectId(task.getAimonitorProjectId());
-            article.setCategoryId(task.getCategoryId());
-            article.setAuthorId(resolvedAuthorId);
-            article.setTitle(StrUtil.maxLength(finalTitle, 255));
-            article.setSlug(normalizeSlug(generated.slug(), finalTitle));
-            article.setExcerpt(StrUtil.maxLength(StrUtil.nullToEmpty(generated.excerpt()), 1000));
-            article.setContent(content);
-            article.setKeywords(StrUtil.maxLength(StrUtil.blankToDefault(generated.keywords(), StrUtil.nullToEmpty(selectedTitle.getKeyword())), 500));
-            article.setMetaDescription(StrUtil.maxLength(StrUtil.nullToEmpty(generated.metaDescription()), 500));
-            article.setCoverImage(StrUtil.maxLength(coverImage, 1024));
-            article.setLanguage(StrUtil.blankToDefault(generated.language(), StrUtil.blankToDefault(task.getLanguage(), "en-US")));
-            article.setContentOrigin(GeoArticleDO.ORIGIN_TASK);
-            article.setStatus(GeoArticleDO.STATUS_DRAFT);
-            // AI 初稿必须人工审核，不提供跳过开关
-            article.setReviewStatus(GeoArticleDO.REVIEW_PENDING);
-            article.setReviewNote("");
-            article.setReviewedBy("");
-            article.setTrashed(false);
-            articleMapper.insert(article);
+            GeoArticleDraftDO draft = new GeoArticleDraftDO();
+            draft.setTaskId(taskId);
+            draft.setTitleId(selectedTitle.getId());
+            draft.setAimonitorProjectId(task.getAimonitorProjectId());
+            draft.setAuthorId(resolvedAuthorId);
+            draft.setTitle(StrUtil.maxLength(finalTitle, 255));
+            draft.setSlug(normalizeSlug(generated.slug(), finalTitle));
+            draft.setExcerpt(StrUtil.maxLength(StrUtil.nullToEmpty(generated.excerpt()), 1000));
+            draft.setContent(content);
+            draft.setKeywords(StrUtil.maxLength(StrUtil.blankToDefault(generated.keywords(), StrUtil.nullToEmpty(selectedTitle.getKeyword())), 500));
+            draft.setMetaDescription(StrUtil.maxLength(StrUtil.nullToEmpty(generated.metaDescription()), 500));
+            draft.setCoverImage(StrUtil.maxLength(coverImage, 1024));
+            draft.setLanguage(StrUtil.blankToDefault(generated.language(), StrUtil.blankToDefault(task.getLanguage(), "en-US")));
+            draftMapper.insert(draft);
 
-            // 首版修订（AI 生成）
+            // 首版修订（AI 生成）；summary 留空，列表标题由前端按 source 双语展示
             GeoArticleRevisionDO revision = new GeoArticleRevisionDO();
-            revision.setArticleId(article.getId());
+            revision.setDraftId(draft.getId());
             revision.setSource(GeoArticleRevisionDO.SOURCE_AI_GENERATE);
-            revision.setSummary("AI generate");
-            revision.setTitle(article.getTitle());
-            revision.setContent(article.getContent());
+            revision.setSummary("");
+            revision.setTitle(draft.getTitle());
+            revision.setContent(draft.getContent());
             revision.setPublishedToLibrary(false);
             articleRevisionMapper.insert(revision);
 
@@ -415,7 +405,7 @@ public class GeoTaskServiceImpl implements GeoTaskService {
             GeoTaskRunDO runUpdate = new GeoTaskRunDO();
             runUpdate.setId(run.getId());
             runUpdate.setStatus(GeoTaskRunDO.STATUS_COMPLETED);
-            runUpdate.setArticleId(article.getId());
+            runUpdate.setDraftId(draft.getId());
             runUpdate.setDurationMs(durationMs);
             runUpdate.setFinishedAt(finishedAt);
             taskRunMapper.updateById(runUpdate);
@@ -434,7 +424,7 @@ public class GeoTaskServiceImpl implements GeoTaskService {
             taskMapper.updateById(taskUpdate);
 
             run.setStatus(GeoTaskRunDO.STATUS_COMPLETED);
-            run.setArticleId(article.getId());
+            run.setDraftId(draft.getId());
             run.setDurationMs(durationMs);
             run.setFinishedAt(finishedAt);
             return BeanUtils.toBean(run, GeoTaskRunRespVO.class);
@@ -484,7 +474,6 @@ public class GeoTaskServiceImpl implements GeoTaskService {
         Set<Long> titleLibIds = tasks.stream().map(GeoTaskDO::getTitleLibraryId).filter(Objects::nonNull).collect(Collectors.toSet());
         Set<Long> imgLibIds = tasks.stream().map(GeoTaskDO::getImageLibraryId).filter(Objects::nonNull).collect(Collectors.toSet());
         Set<Long> authorIds = tasks.stream().map(GeoTaskDO::getAuthorId).filter(Objects::nonNull).collect(Collectors.toSet());
-        Set<Long> catIds = tasks.stream().map(GeoTaskDO::getCategoryId).filter(Objects::nonNull).collect(Collectors.toSet());
 
         Map<Long, String> titleLibNames = titleLibIds.isEmpty() ? Map.of()
                 : titleLibraryMapper.selectBatchIds(titleLibIds).stream()
@@ -495,21 +484,21 @@ public class GeoTaskServiceImpl implements GeoTaskService {
         Map<Long, String> authorNames = authorIds.isEmpty() ? Map.of()
                 : authorMapper.selectBatchIds(authorIds).stream()
                 .collect(Collectors.toMap(GeoAuthorDO::getId, GeoAuthorDO::getName, (a, b) -> a));
-        Map<Long, String> catNames = catIds.isEmpty() ? Map.of()
-                : categoryMapper.selectBatchIds(catIds).stream()
-                .collect(Collectors.toMap(GeoContentCategoryDO::getId, GeoContentCategoryDO::getName, (a, b) -> a));
 
         Map<Long, long[]> statsMap = new HashMap<>();
+        for (GeoArticleDraftDO draft : draftMapper.selectByTaskIds(taskIds)) {
+            if (draft.getTaskId() == null) {
+                continue;
+            }
+            long[] counts = statsMap.computeIfAbsent(draft.getTaskId(), k -> new long[2]);
+            counts[0]++; // 已生成（草稿池）
+        }
         for (GeoArticleDO article : articleMapper.selectActiveByTaskIds(taskIds)) {
             if (article.getTaskId() == null) {
                 continue;
             }
             long[] counts = statsMap.computeIfAbsent(article.getTaskId(), k -> new long[2]);
-            if (GeoArticleDO.REVIEW_APPROVED.equals(article.getReviewStatus())) {
-                counts[1]++;
-            } else {
-                counts[0]++;
-            }
+            counts[1]++; // 已发布到内容库
         }
 
         List<GeoTaskRespVO> result = new ArrayList<>(tasks.size());
@@ -519,10 +508,9 @@ public class GeoTaskServiceImpl implements GeoTaskService {
             vo.setTitleLibraryName(titleLibNames.getOrDefault(task.getTitleLibraryId(), ""));
             vo.setImageLibraryName(task.getImageLibraryId() == null ? "" : imgLibNames.getOrDefault(task.getImageLibraryId(), ""));
             vo.setAuthorName(task.getAuthorId() == null ? "" : authorNames.getOrDefault(task.getAuthorId(), ""));
-            vo.setCategoryName(task.getCategoryId() == null ? "" : catNames.getOrDefault(task.getCategoryId(), ""));
             long[] counts = statsMap.getOrDefault(task.getId(), new long[2]);
-            vo.setDraftCount(counts[0]);
-            vo.setFinalCount(counts[1]);
+            vo.setGeneratedCount(counts[0]);
+            vo.setPublishedCount(counts[1]);
             vo.setRunning(runningTaskIds.contains(task.getId()));
             result.add(vo);
         }
@@ -548,7 +536,6 @@ public class GeoTaskServiceImpl implements GeoTaskService {
         task.setImageLibraryId(reqVO.getImageLibraryId());
         task.setImageCount(reqVO.getImageCount() == null ? 1 : Math.max(0, Math.min(5, reqVO.getImageCount())));
         task.setAuthorId(reqVO.getAuthorId());
-        task.setCategoryId(reqVO.getCategoryId());
         String presetKey = StrUtil.trimToEmpty(reqVO.getPromptPresetKey());
         if (StrUtil.isNotBlank(presetKey)) {
             task.setPromptId(null);
@@ -567,7 +554,7 @@ public class GeoTaskServiceImpl implements GeoTaskService {
         task.setPromptTemplate(resolvedPrompt);
         task.setSystemPrompt(StrUtil.nullToEmpty(reqVO.getSystemPrompt()));
         task.setLanguage(StrUtil.blankToDefault(StrUtil.trim(reqVO.getLanguage()), "en-US"));
-        // AI 初稿必须人工审核，忽略客户端传入的开关
+        // 产物一律进草稿池再发布；保留字段兼容，固定为 true
         task.setNeedReview(Boolean.TRUE);
         task.setPublishIntervalMinutes(reqVO.getPublishIntervalMinutes() == null ? 60 : Math.max(1, reqVO.getPublishIntervalMinutes()));
         task.setArticleLimit(reqVO.getArticleLimit() == null ? 10 : Math.max(1, reqVO.getArticleLimit()));

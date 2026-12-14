@@ -58,7 +58,7 @@ public class GeoKnowledgeBaseController {
     }
 
     @DeleteMapping("/delete")
-    @Operation(summary = "删除 GEO 知识库")
+    @Operation(summary = "删除 GEO 知识库（同步解绑资料整理发布指针与 AI 采集绑定）")
     @Parameter(name = "id", description = "编号", required = true)
     @PreAuthorize("@ss.hasPermission('geo:knowledge:delete')")
     public CommonResult<Boolean> delete(@RequestParam("id") Long id) {

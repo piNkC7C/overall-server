@@ -11,9 +11,9 @@ public class GeoTaskSummaryRespVO {
     private Long totalTasks;
     @Schema(description = "生产中任务数")
     private Long activeTasks;
-    @Schema(description = "草稿数（待审核）")
-    private Long draftCount;
-    @Schema(description = "定稿数（审核通过）")
-    private Long finalCount;
+    @Schema(description = "已生成数（草稿池）")
+    private Long generatedCount;
+    @Schema(description = "已发布数（内容库 AI 来源）")
+    private Long publishedCount;
 
 }

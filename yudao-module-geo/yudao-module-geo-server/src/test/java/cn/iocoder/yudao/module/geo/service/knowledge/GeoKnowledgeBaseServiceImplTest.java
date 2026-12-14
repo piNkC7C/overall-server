@@ -8,9 +8,11 @@ import cn.iocoder.yudao.module.geo.controller.admin.knowledge.vo.GeoKnowledgeBas
 import cn.iocoder.yudao.module.geo.controller.admin.knowledge.vo.GeoKnowledgeBaseSaveReqVO;
 import cn.iocoder.yudao.module.geo.dal.dataobject.knowledge.GeoKnowledgeBaseDO;
 import cn.iocoder.yudao.module.geo.dal.dataobject.knowledge.GeoKnowledgeChunkDO;
+import cn.iocoder.yudao.module.geo.dal.mysql.enterpriseknowledge.GeoEnterpriseKnowledgeMapper;
 import cn.iocoder.yudao.module.geo.dal.mysql.knowledge.GeoKnowledgeBaseMapper;
 import cn.iocoder.yudao.module.geo.dal.mysql.knowledge.GeoKnowledgeChunkMapper;
 import cn.iocoder.yudao.module.geo.service.knowledge.algorithm.GeoKnowledgeBaseAlgorithmClient;
+import cn.iocoder.yudao.module.geo.service.urlimport.GeoUrlImportBindSupport;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -34,6 +36,10 @@ class GeoKnowledgeBaseServiceImplTest {
     private GeoKnowledgeBaseMapper mapper;
     @Mock
     private GeoKnowledgeChunkMapper chunkMapper;
+    @Mock
+    private GeoEnterpriseKnowledgeMapper enterpriseKnowledgeMapper;
+    @Mock
+    private GeoUrlImportBindSupport urlImportBindSupport;
     @Mock
     private AimonitorProjectApi aimonitorProjectApi;
     @Mock
@@ -134,6 +140,8 @@ class GeoKnowledgeBaseServiceImplTest {
         service.delete(20L);
 
         verifyNoInteractions(algorithmClient);
+        verify(enterpriseKnowledgeMapper).clearPublishedKnowledgeBaseId(20L);
+        verify(urlImportBindSupport).clearKnowledgeBaseId(20L);
         verify(chunkMapper).deleteByKnowledgeBaseId(20L);
         verify(mapper).deleteById(20L);
     }

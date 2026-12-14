@@ -32,10 +32,6 @@ public class GeoTaskRespVO {
     private Long authorId;
     @Schema(description = "作者姓名")
     private String authorName;
-    @Schema(description = "内容分类编号")
-    private Long categoryId;
-    @Schema(description = "内容分类名称")
-    private String categoryName;
     @Schema(description = "提示词模板编号")
     private Long promptId;
     @Schema(description = "内置提示词模板键")
@@ -62,10 +58,10 @@ public class GeoTaskRespVO {
     private Integer createdCount;
     @Schema(description = "标题消费游标")
     private Integer titleCursor;
-    @Schema(description = "草稿数（待审核）")
-    private Long draftCount;
-    @Schema(description = "定稿数（审核通过）")
-    private Long finalCount;
+    @Schema(description = "已生成数（本任务草稿池篇数）")
+    private Long generatedCount;
+    @Schema(description = "已发布数（本任务已入内容库篇数）")
+    private Long publishedCount;
     @Schema(description = "当前是否正在生成")
     private Boolean running;
     @Schema(description = "最近运行时间")

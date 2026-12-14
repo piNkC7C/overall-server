@@ -29,7 +29,7 @@ public interface GeoTaskService {
     GeoTaskRespVO toggleStatus(Long id, String targetStatus);
 
     /**
-     * 立即同步生成一篇文章初稿，返回运行记录（含生成的 articleId）。
+     * 立即同步生成一篇文章初稿，返回运行记录（含生成的 draftId，落草稿池）。
      */
     GeoTaskRunRespVO runNow(Long id);
 

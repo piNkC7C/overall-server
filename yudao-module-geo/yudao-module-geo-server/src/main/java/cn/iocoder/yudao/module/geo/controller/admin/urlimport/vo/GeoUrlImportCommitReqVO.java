@@ -5,7 +5,7 @@ import lombok.Data;
 
 import java.util.List;
 
-@Schema(description = "管理后台 - GEO AI 采集确认入库 Request VO")
+@Schema(description = "管理后台 - GEO AI 采集发布资产库 Request VO（可多次）")
 @Data
 public class GeoUrlImportCommitReqVO {
 

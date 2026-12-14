@@ -14,10 +14,4 @@ public class GeoArticleBatchReqVO {
     @NotEmpty(message = "请至少选择一篇文章")
     private List<Long> ids;
 
-    @Schema(description = "审核状态（批量审核时使用）：approved/rejected/pending")
-    private String reviewStatus;
-
-    @Schema(description = "审核意见")
-    private String reviewNote;
-
 }

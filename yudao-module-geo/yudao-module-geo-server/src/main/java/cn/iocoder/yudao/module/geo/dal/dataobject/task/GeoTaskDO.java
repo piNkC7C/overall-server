@@ -37,8 +37,6 @@ public class GeoTaskDO extends TenantBaseDO {
     private Integer imageCount;
     /** 作者编号（可选） */
     private Long authorId;
-    /** 内容分类编号（可选） */
-    private Long categoryId;
     /** 引用的提示词模板编号（可选） */
     private Long promptId;
     /** 引用的内置提示词模板键（可选） */

@@ -11,9 +11,9 @@ public class GeoArticleRevisionRespVO {
 
     @Schema(description = "编号")
     private Long id;
-    @Schema(description = "文章编号")
-    private Long articleId;
-    @Schema(description = "来源：ai_generate/manual/restore/publish")
+    @Schema(description = "草稿编号")
+    private Long draftId;
+    @Schema(description = "来源：ai_generate/manual/restore（publish 历史数据可能仍存在）")
     private String source;
     @Schema(description = "修订摘要")
     private String summary;

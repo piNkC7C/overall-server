@@ -44,6 +44,7 @@ TRUNCATE TABLE geo_author;
 TRUNCATE TABLE geo_task_run;
 TRUNCATE TABLE geo_task;
 TRUNCATE TABLE geo_article_revision;
+TRUNCATE TABLE geo_article_draft;
 TRUNCATE TABLE geo_article;
 TRUNCATE TABLE geo_content_category;
 

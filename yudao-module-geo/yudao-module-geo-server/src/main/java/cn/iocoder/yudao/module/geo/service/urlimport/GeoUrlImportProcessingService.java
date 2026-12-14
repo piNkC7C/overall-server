@@ -34,7 +34,7 @@ public interface GeoUrlImportProcessingService {
     int processQueuedJobs(int limit);
 
     /**
-     * 确认入库到本系统素材库（知识库 / 关键词库 / 标题库）。
+     * 发布资产库（知识库 / 关键词库 / 标题库）。可多次调用；每次按勾选新建资产，不覆盖已有库。
      */
     Map<String, Object> commit(GeoUrlImportJobDO job, GeoUrlImportCommitReqVO reqVO);
 
