@@ -541,10 +541,14 @@ public class GeoUrlImportProcessingServiceImpl implements GeoUrlImportProcessing
             if (includeKnowledge && outputs.contains("knowledge") && StrUtil.isNotBlank(analysis.getStr("knowledge_markdown"))) {
                 knowledgeName = buildTypedLibraryName(baseName, "知识库");
                 String content = analysis.getStr("knowledge_markdown");
+                int charCount = content != null ? content.length() : 0;
+                // 与知识库手工创建口径一致：去 HTML 后的纯文本长度，列表「N 字」读 wordCount
+                int wordCount = countKnowledgeWords(content);
                 if (boundKb != null) {
                     boundKb.setName(knowledgeName);
                     boundKb.setContent(content);
-                    boundKb.setCharacterCount(content != null ? content.length() : 0);
+                    boundKb.setCharacterCount(charCount);
+                    boundKb.setWordCount(wordCount);
                     boundKb.setReviewStatus("draft");
                     // 再次发布不改已有监测绑定；首次写入才用请求里的 aimonitorProjectId
                     knowledgeBaseMapper.updateById(boundKb);
@@ -561,8 +565,8 @@ public class GeoUrlImportProcessingServiceImpl implements GeoUrlImportProcessing
                     kb.setSourceType("url_import");
                     kb.setReviewStatus("draft");
                     kb.setRiskLevel("low");
-                    kb.setCharacterCount(content != null ? content.length() : 0);
-                    kb.setWordCount(0);
+                    kb.setCharacterCount(charCount);
+                    kb.setWordCount(wordCount);
                     kb.setChunkCount(0);
                     kb.setVectorizedChunkCount(0);
                     knowledgeBaseMapper.insert(kb);
@@ -701,6 +705,14 @@ public class GeoUrlImportProcessingServiceImpl implements GeoUrlImportProcessing
             candidate = StrUtil.trim(sourceDomain);
         }
         return StrUtil.maxLength(StrUtil.blankToDefault(candidate, ""), 120);
+    }
+
+    /** 与 GeoKnowledgeBaseServiceImpl#countWords 同口径：去 HTML 后的纯文本长度 */
+    private static int countKnowledgeWords(String content) {
+        if (StrUtil.isBlank(content)) {
+            return 0;
+        }
+        return content.replaceAll("<[^>]+>", "").trim().length();
     }
 
     private String stripLibrarySuffix(String raw) {
