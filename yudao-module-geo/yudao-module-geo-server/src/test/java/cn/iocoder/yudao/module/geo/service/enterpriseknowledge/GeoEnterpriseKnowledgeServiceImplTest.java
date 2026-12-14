@@ -147,6 +147,7 @@ class GeoEnterpriseKnowledgeServiceImplTest {
         local.setDraftContent("# Facts\nWe build widgets.");
         local.setAlgorithmProjectId(77L);
         when(mapper.selectById(10L)).thenReturn(local);
+        doNothing().when(revisionMapper).clearPublishedFlag(10L);
         doAnswer(inv -> {
             GeoKnowledgeBaseDO kb = inv.getArgument(0);
             kb.setId(200L);
@@ -160,6 +161,7 @@ class GeoEnterpriseKnowledgeServiceImplTest {
         GeoEnterpriseKnowledgePublishReqVO req = new GeoEnterpriseKnowledgePublishReqVO();
         req.setId(10L);
         req.setContent("# Facts\nWe build widgets.");
+        req.setAimonitorProjectId(88L);
         GeoEnterpriseKnowledgePublishRespVO resp = service.publishProject(req);
 
         assertEquals(200L, resp.getKnowledgeBaseId());
@@ -168,6 +170,57 @@ class GeoEnterpriseKnowledgeServiceImplTest {
         assertEquals(200L, local.getPublishedKnowledgeBaseId());
         verifyNoInteractions(algorithmClient);
         verify(knowledgeBaseService).refreshChunks(200L);
+        ArgumentCaptor<GeoKnowledgeBaseDO> kbCaptor = ArgumentCaptor.forClass(GeoKnowledgeBaseDO.class);
+        verify(knowledgeBaseMapper).insert(kbCaptor.capture());
+        assertEquals(88L, kbCaptor.getValue().getAimonitorProjectId());
+        verify(revisionMapper).clearPublishedFlag(10L);
+        ArgumentCaptor<GeoEnterpriseKnowledgeRevisionDO> revCaptor =
+                ArgumentCaptor.forClass(GeoEnterpriseKnowledgeRevisionDO.class);
+        verify(revisionMapper).insert(revCaptor.capture());
+        assertEquals(GeoEnterpriseKnowledgeRevisionDO.SOURCE_PUBLISH, revCaptor.getValue().getSource());
+        assertTrue(Boolean.TRUE.equals(revCaptor.getValue().getPublishedToLibrary()));
+    }
+
+    @Test
+    void publishProject_fromRevisionMarksExistingRevision() {
+        GeoEnterpriseKnowledgeDO local = new GeoEnterpriseKnowledgeDO();
+        local.setId(10L);
+        local.setName("Acme");
+        local.setStatus("reviewing");
+        local.setDraftContent("# Old");
+        local.setPublishedKnowledgeBaseId(200L);
+        when(mapper.selectById(10L)).thenReturn(local);
+
+        GeoEnterpriseKnowledgeRevisionDO rev = new GeoEnterpriseKnowledgeRevisionDO();
+        rev.setId(55L);
+        rev.setProjectId(10L);
+        rev.setContent("# Facts from revision");
+        rev.setPublishedToLibrary(false);
+        when(revisionMapper.selectById(55L)).thenReturn(rev);
+        doNothing().when(revisionMapper).clearPublishedFlag(10L);
+
+        GeoKnowledgeBaseDO kb = new GeoKnowledgeBaseDO();
+        kb.setId(200L);
+        GeoKnowledgeBaseDO refreshed = new GeoKnowledgeBaseDO();
+        refreshed.setId(200L);
+        refreshed.setChunkCount(3);
+        when(knowledgeBaseMapper.selectById(200L)).thenReturn(kb, refreshed);
+
+        GeoEnterpriseKnowledgePublishReqVO req = new GeoEnterpriseKnowledgePublishReqVO();
+        req.setId(10L);
+        req.setRevisionId(55L);
+        GeoEnterpriseKnowledgePublishRespVO resp = service.publishProject(req);
+
+        assertEquals(200L, resp.getKnowledgeBaseId());
+        assertEquals(3, resp.getChunkCount());
+        verify(revisionMapper).clearPublishedFlag(10L);
+        ArgumentCaptor<GeoEnterpriseKnowledgeRevisionDO> markCaptor =
+                ArgumentCaptor.forClass(GeoEnterpriseKnowledgeRevisionDO.class);
+        verify(revisionMapper).updateById(markCaptor.capture());
+        assertEquals(55L, markCaptor.getValue().getId());
+        assertTrue(Boolean.TRUE.equals(markCaptor.getValue().getPublishedToLibrary()));
+        verify(revisionMapper, never()).insert(any(GeoEnterpriseKnowledgeRevisionDO.class));
+        verifyNoInteractions(algorithmClient);
     }
 
     @Test

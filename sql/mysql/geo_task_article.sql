@@ -117,39 +117,73 @@ CREATE TABLE IF NOT EXISTS `geo_article` (
   INDEX `idx_geo_article_review` (`tenant_id`, `trashed`, `review_status`, `status`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='GEO 内容库文章（租户共享）';
 
--- ========== 按钮菜单（parent: 13177 内容生产 / 13131 内容库）==========
+-- ========== 文章修改历史（草稿池修订；租户共享）==========
+CREATE TABLE IF NOT EXISTS `geo_article_revision` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `article_id` bigint NOT NULL COMMENT '文章编号',
+  `source` varchar(32) NOT NULL DEFAULT 'manual' COMMENT '来源：ai_generate/manual/restore/publish',
+  `summary` varchar(255) NOT NULL DEFAULT '' COMMENT '修订摘要',
+  `content` longtext NULL COMMENT '正文快照（Markdown）',
+  `title` varchar(255) NOT NULL DEFAULT '' COMMENT '标题快照',
+  `published_to_library` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否标注为已发布到内容库的版本',
+  `creator` varchar(64) NOT NULL DEFAULT '',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updater` varchar(64) NOT NULL DEFAULT '',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  `deleted` bit(1) NOT NULL DEFAULT b'0',
+  `tenant_id` bigint NOT NULL DEFAULT 0,
+  PRIMARY KEY (`id`),
+  INDEX `idx_geo_article_rev_article` (`tenant_id`, `article_id`, `id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='GEO 文章修改历史（租户共享）';
+
+-- ========== 内容生产两级菜单（目录 13177 → 生产任务 13249 / 草稿池 13250）==========
+-- 幂等：将旧叶子 13177 升为目录，并补齐子菜单
+UPDATE `system_menu`
+SET `name`='Content production', `permission`='', `type`=1, `sort`=4, `parent_id`=12943,
+    `path`='production', `icon`='ep:list', `component`='', `component_name`='',
+    `always_show`=b'1', `updater`='1', `update_time`=NOW(), `deleted`=b'0'
+WHERE `id`=13177;
+
+DELETE FROM system_role_menu WHERE menu_id IN (13249, 13250);
+DELETE FROM system_menu WHERE id IN (13249, 13250);
+INSERT INTO `system_menu`
+(`id`,`name`,`permission`,`type`,`sort`,`parent_id`,`path`,`icon`,`component`,`component_name`,`status`,`visible`,`keep_alive`,`always_show`,`creator`,`create_time`,`updater`,`update_time`,`deleted`)
+VALUES
+(13249,'Production tasks','geo:task:query',2,1,13177,'task','ep:list','geo/task/index','GeoTask',0,b'1',b'1',b'1','1',NOW(),'1',NOW(),b'0'),
+(13250,'Draft pool','geo:article:query',2,2,13177,'draft-pool','ep:edit-pen','geo/article/draft-pool','GeoDraftPool',0,b'1',b'1',b'1','1',NOW(),'1',NOW(),b'0');
+
+-- ========== 按钮菜单（parent: 13249 生产任务 / 13131 内容库）==========
 DELETE FROM system_role_menu WHERE menu_id BETWEEN 13240 AND 13248;
 DELETE FROM system_menu WHERE id BETWEEN 13240 AND 13248;
 
 INSERT INTO `system_menu`
 (`id`,`name`,`permission`,`type`,`sort`,`parent_id`,`path`,`icon`,`component`,`component_name`,`status`,`visible`,`keep_alive`,`always_show`,`creator`,`create_time`,`updater`,`update_time`,`deleted`)
 VALUES
-(13240,'Create Content Task','geo:task:create',3,1,13177,'','','','',0,b'1',b'1',b'1','1',NOW(),'1',NOW(),b'0'),
-(13241,'Update Content Task','geo:task:update',3,2,13177,'','','','',0,b'1',b'1',b'1','1',NOW(),'1',NOW(),b'0'),
-(13242,'Delete Content Task','geo:task:delete',3,3,13177,'','','','',0,b'1',b'1',b'1','1',NOW(),'1',NOW(),b'0'),
-(13243,'Run Content Task','geo:task:run',3,4,13177,'','','','',0,b'1',b'1',b'1','1',NOW(),'1',NOW(),b'0'),
+(13240,'Create Content Task','geo:task:create',3,1,13249,'','','','',0,b'1',b'1',b'1','1',NOW(),'1',NOW(),b'0'),
+(13241,'Update Content Task','geo:task:update',3,2,13249,'','','','',0,b'1',b'1',b'1','1',NOW(),'1',NOW(),b'0'),
+(13242,'Delete Content Task','geo:task:delete',3,3,13249,'','','','',0,b'1',b'1',b'1','1',NOW(),'1',NOW(),b'0'),
+(13243,'Run Content Task','geo:task:run',3,4,13249,'','','','',0,b'1',b'1',b'1','1',NOW(),'1',NOW(),b'0'),
 (13244,'Create Article','geo:article:create',3,1,13131,'','','','',0,b'1',b'1',b'1','1',NOW(),'1',NOW(),b'0'),
 (13245,'Update Article','geo:article:update',3,2,13131,'','','','',0,b'1',b'1',b'1','1',NOW(),'1',NOW(),b'0'),
 (13246,'Delete Article','geo:article:delete',3,3,13131,'','','','',0,b'1',b'1',b'1','1',NOW(),'1',NOW(),b'0'),
 (13247,'Review Article','geo:article:review',3,4,13131,'','','','',0,b'1',b'1',b'1','1',NOW(),'1',NOW(),b'0'),
 (13248,'Publish Article','geo:article:publish',3,5,13131,'','','','',0,b'1',b'1',b'1','1',NOW(),'1',NOW(),b'0');
 
-UPDATE `system_menu` SET `permission`='geo:task:query', `updater`='1', `update_time`=NOW() WHERE `id`=13177;
 UPDATE `system_menu` SET `permission`='geo:article:query', `updater`='1', `update_time`=NOW() WHERE `id`=13131;
 
--- Standard 套餐追加按钮菜单（幂等）
+-- Standard 套餐追加生产任务/草稿池叶子与按钮（幂等）
 UPDATE system_tenant_package
 SET menu_ids = CONCAT(TRIM(TRAILING ']' FROM menu_ids),
-  ',13240,13241,13242,13243,13244,13245,13246,13247,13248]'),
+  ',13249,13250,13240,13241,13242,13243,13244,13245,13246,13247,13248]'),
     updater = '1', update_time = NOW()
-WHERE id = 100 AND menu_ids NOT LIKE '%13240%';
+WHERE id = 100 AND menu_ids NOT LIKE '%13249%';
 
--- 已有 GEO 内容目录（12943）的角色补齐内容生产与内容库按钮权限
+-- 已有 GEO 内容目录（12943）的角色补齐内容生产子菜单与按钮权限
 INSERT INTO system_role_menu (role_id, menu_id, creator, create_time, updater, update_time, deleted, tenant_id)
 SELECT DISTINCT rm.role_id, m.id, '1', NOW(), '1', NOW(), b'0', rm.tenant_id
 FROM system_role_menu rm
 CROSS JOIN (
-  SELECT 13177 AS id UNION SELECT 13131
+  SELECT 13177 AS id UNION SELECT 13249 UNION SELECT 13250 UNION SELECT 13131
   UNION SELECT 13240 UNION SELECT 13241 UNION SELECT 13242 UNION SELECT 13243
   UNION SELECT 13244 UNION SELECT 13245 UNION SELECT 13246 UNION SELECT 13247 UNION SELECT 13248
 ) m

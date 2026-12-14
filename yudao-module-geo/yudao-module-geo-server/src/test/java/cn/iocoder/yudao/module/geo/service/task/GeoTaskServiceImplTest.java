@@ -9,7 +9,9 @@ import cn.iocoder.yudao.module.geo.dal.dataobject.task.GeoTaskRunDO;
 import cn.iocoder.yudao.module.geo.dal.dataobject.title.GeoTitleDO;
 import cn.iocoder.yudao.module.geo.dal.dataobject.title.GeoTitleLibraryDO;
 import cn.iocoder.yudao.module.geo.dal.mysql.article.GeoArticleMapper;
+import cn.iocoder.yudao.module.geo.dal.mysql.article.GeoArticleRevisionMapper;
 import cn.iocoder.yudao.module.geo.dal.mysql.author.GeoAuthorMapper;
+import cn.iocoder.yudao.module.geo.dal.mysql.prompt.GeoPromptMapper;
 import cn.iocoder.yudao.module.geo.dal.mysql.category.GeoContentCategoryMapper;
 import cn.iocoder.yudao.module.geo.dal.mysql.image.GeoImageLibraryMapper;
 import cn.iocoder.yudao.module.geo.dal.mysql.image.GeoImageMapper;
@@ -46,6 +48,7 @@ class GeoTaskServiceImplTest {
     @Mock private GeoTaskMapper taskMapper;
     @Mock private GeoTaskRunMapper taskRunMapper;
     @Mock private GeoArticleMapper articleMapper;
+    @Mock private GeoArticleRevisionMapper articleRevisionMapper;
     @Mock private GeoTitleLibraryMapper titleLibraryMapper;
     @Mock private GeoTitleMapper titleMapper;
     @Mock private GeoKnowledgeBaseMapper knowledgeBaseMapper;
@@ -53,6 +56,7 @@ class GeoTaskServiceImplTest {
     @Mock private GeoImageMapper imageMapper;
     @Mock private GeoAuthorMapper authorMapper;
     @Mock private GeoContentCategoryMapper categoryMapper;
+    @Mock private GeoPromptMapper promptMapper;
     @Mock private GeoTaskAlgorithmClient algorithmClient;
 
     @Test

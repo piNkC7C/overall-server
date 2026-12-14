@@ -4,11 +4,15 @@ import cn.iocoder.yudao.framework.common.pojo.PageResult;
 import cn.iocoder.yudao.module.geo.controller.admin.article.vo.GeoArticleBatchReqVO;
 import cn.iocoder.yudao.module.geo.controller.admin.article.vo.GeoArticlePageReqVO;
 import cn.iocoder.yudao.module.geo.controller.admin.article.vo.GeoArticleRespVO;
+import cn.iocoder.yudao.module.geo.controller.admin.article.vo.GeoArticleRestoreRevisionReqVO;
 import cn.iocoder.yudao.module.geo.controller.admin.article.vo.GeoArticleReviewReqVO;
+import cn.iocoder.yudao.module.geo.controller.admin.article.vo.GeoArticleRevisionRespVO;
 import cn.iocoder.yudao.module.geo.controller.admin.article.vo.GeoArticleSaveReqVO;
 import cn.iocoder.yudao.module.geo.controller.admin.article.vo.GeoArticleSummaryRespVO;
 import cn.iocoder.yudao.module.geo.controller.admin.article.vo.GeoArticleWechatHtmlRespVO;
 import jakarta.validation.Valid;
+
+import java.util.List;
 
 public interface GeoArticleService {
 
@@ -21,6 +25,21 @@ public interface GeoArticleService {
     PageResult<GeoArticleRespVO> getPage(GeoArticlePageReqVO pageReqVO);
 
     GeoArticleSummaryRespVO getSummary();
+
+    /**
+     * 文章修改历史列表（按时间倒序）。
+     */
+    List<GeoArticleRevisionRespVO> getRevisions(Long articleId);
+
+    /**
+     * 恢复到指定修订（覆盖正文并写入 restore 新修订）。
+     */
+    GeoArticleRespVO restoreRevision(@Valid GeoArticleRestoreRevisionReqVO reqVO);
+
+    /**
+     * 任务生成落库后写入首版修订（ai_generate）。
+     */
+    void recordAiGenerateRevision(Long articleId, String title, String content);
 
     /**
      * 单篇人工审核（approved / rejected / pending）。

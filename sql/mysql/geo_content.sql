@@ -345,9 +345,10 @@ CREATE TABLE IF NOT EXISTS `geo_enterprise_knowledge_source` (
 CREATE TABLE IF NOT EXISTS `geo_enterprise_knowledge_revision` (
   `id` bigint NOT NULL AUTO_INCREMENT,
   `project_id` bigint NOT NULL,
-  `source` varchar(32) NOT NULL DEFAULT 'manual' COMMENT 'ai_generate/manual/restore',
+  `source` varchar(32) NOT NULL DEFAULT 'manual' COMMENT 'ai_generate/manual/restore/publish',
   `summary` varchar(255) NOT NULL DEFAULT '',
   `content` longtext NULL,
+  `published_to_library` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否标注为已发布到知识库的版本',
   `creator` varchar(64) NOT NULL DEFAULT '',
   `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `updater` varchar(64) NOT NULL DEFAULT '',
@@ -357,6 +358,22 @@ CREATE TABLE IF NOT EXISTS `geo_enterprise_knowledge_revision` (
   PRIMARY KEY (`id`),
   INDEX `idx_geo_ek_rev_proj` (`tenant_id`, `project_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='GEO enterprise knowledge revision';
+
+-- 存量库补列（幂等）
+SET @ek_rev_pub_col := (
+  SELECT COUNT(*) FROM information_schema.COLUMNS
+  WHERE TABLE_SCHEMA = DATABASE()
+    AND TABLE_NAME = 'geo_enterprise_knowledge_revision'
+    AND COLUMN_NAME = 'published_to_library'
+);
+SET @ek_rev_pub_sql := IF(
+  @ek_rev_pub_col = 0,
+  'ALTER TABLE `geo_enterprise_knowledge_revision` ADD COLUMN `published_to_library` bit(1) NOT NULL DEFAULT b''0'' COMMENT ''是否标注为已发布到知识库的版本'' AFTER `content`',
+  'SELECT 1'
+);
+PREPARE ek_rev_pub_stmt FROM @ek_rev_pub_sql;
+EXECUTE ek_rev_pub_stmt;
+DEALLOCATE PREPARE ek_rev_pub_stmt;
 
 -- ========== Image / Author ==========
 CREATE TABLE IF NOT EXISTS `geo_image_library` (

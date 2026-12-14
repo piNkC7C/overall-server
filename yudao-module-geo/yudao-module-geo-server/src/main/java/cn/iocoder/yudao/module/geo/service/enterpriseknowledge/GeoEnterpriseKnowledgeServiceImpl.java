@@ -277,12 +277,8 @@ public class GeoEnterpriseKnowledgeServiceImpl implements GeoEnterpriseKnowledge
                 // 首次拉到 AI 初稿时，写入一条本地初始修订记录
                 if (justPulledDraft && revisionMapper != null
                         && revisionMapper.selectListByProjectId(id).isEmpty()) {
-                    GeoEnterpriseKnowledgeRevisionDO revDo = new GeoEnterpriseKnowledgeRevisionDO();
-                    revDo.setProjectId(id);
-                    revDo.setSource("ai_generate");
-                    revDo.setSummary("AI generated initial draft");
-                    revDo.setContent(project.getDraftContent());
-                    revisionMapper.insert(revDo);
+                    insertRevision(id, GeoEnterpriseKnowledgeRevisionDO.SOURCE_AI_GENERATE,
+                            "AI generate", project.getDraftContent(), false);
                     project.setRevisionsCount(1);
                 }
 
@@ -314,6 +310,8 @@ public class GeoEnterpriseKnowledgeServiceImpl implements GeoEnterpriseKnowledge
                     vo.setId(r.getId());
                     vo.setSource(r.getSource());
                     vo.setSummary(r.getSummary());
+                    vo.setContent(StrUtil.nullToEmpty(r.getContent()));
+                    vo.setPublishedToLibrary(Boolean.TRUE.equals(r.getPublishedToLibrary()));
                     vo.setCreatedAt(r.getCreateTime() != null ? r.getCreateTime().format(TIME_FMT) : "");
                     return vo;
                 }).toList();
@@ -381,12 +379,8 @@ public class GeoEnterpriseKnowledgeServiceImpl implements GeoEnterpriseKnowledge
         List<GeoEnterpriseKnowledgeDetailRespVO.ValidationItemVO> items = runLocalValidation(content);
 
         if (revisionMapper != null) {
-            GeoEnterpriseKnowledgeRevisionDO rev = new GeoEnterpriseKnowledgeRevisionDO();
-            rev.setProjectId(project.getId());
-            rev.setSource("manual");
-            rev.setSummary("编辑器自动保存修订");
-            rev.setContent(content);
-            revisionMapper.insert(rev);
+            insertRevision(project.getId(), GeoEnterpriseKnowledgeRevisionDO.SOURCE_MANUAL,
+                    "Manual save", content, false);
             project.setRevisionsCount(safeInt(project.getRevisionsCount()) + 1);
         }
 
@@ -453,25 +447,17 @@ public class GeoEnterpriseKnowledgeServiceImpl implements GeoEnterpriseKnowledge
     @Transactional(rollbackFor = Exception.class)
     public GeoEnterpriseKnowledgeDetailRespVO restoreRevision(GeoEnterpriseKnowledgeRestoreReqVO reqVO) {
         GeoEnterpriseKnowledgeDO project = validateExists(reqVO.getId());
-        if (revisionMapper != null && reqVO.getRevisionId() != null) {
-            GeoEnterpriseKnowledgeRevisionDO target = revisionMapper.selectById(reqVO.getRevisionId());
-            if (target != null && project.getId().equals(target.getProjectId())) {
-                String restoredContent = StrUtil.nullToEmpty(target.getContent());
-                project.setDraftContent(restoredContent);
-                if ("published".equals(project.getStatus())) {
-                    project.setStatus("reviewing");
-                }
-                GeoEnterpriseKnowledgeRevisionDO newRev = new GeoEnterpriseKnowledgeRevisionDO();
-                newRev.setProjectId(project.getId());
-                newRev.setSource("restore");
-                newRev.setSummary("Restored from revision #" + target.getId());
-                newRev.setContent(restoredContent);
-                revisionMapper.insert(newRev);
-                project.setRevisionsCount(safeInt(project.getRevisionsCount()) + 1);
-                project.setValidationJson(JsonUtils.toJsonString(runLocalValidation(restoredContent)));
-                mapper.updateById(project);
-            }
+        GeoEnterpriseKnowledgeRevisionDO target = requireRevision(project.getId(), reqVO.getRevisionId());
+        String restoredContent = StrUtil.nullToEmpty(target.getContent());
+        project.setDraftContent(restoredContent);
+        if ("published".equals(project.getStatus())) {
+            project.setStatus("reviewing");
         }
+        insertRevision(project.getId(), GeoEnterpriseKnowledgeRevisionDO.SOURCE_RESTORE,
+                "Restore", restoredContent, false);
+        project.setRevisionsCount(safeInt(project.getRevisionsCount()) + 1);
+        project.setValidationJson(JsonUtils.toJsonString(runLocalValidation(restoredContent)));
+        mapper.updateById(project);
         return getDetail(reqVO.getId());
     }
 
@@ -516,9 +502,16 @@ public class GeoEnterpriseKnowledgeServiceImpl implements GeoEnterpriseKnowledge
     @Transactional(rollbackFor = Exception.class)
     public GeoEnterpriseKnowledgePublishRespVO publishProject(GeoEnterpriseKnowledgePublishReqVO reqVO) {
         GeoEnterpriseKnowledgeDO project = validateExists(reqVO.getId());
-        String content = StrUtil.isNotBlank(reqVO.getContent())
-                ? reqVO.getContent().trim()
-                : StrUtil.trim(StrUtil.nullToEmpty(project.getDraftContent()));
+        GeoEnterpriseKnowledgeRevisionDO fromRevision = null;
+        String content;
+        if (reqVO.getRevisionId() != null) {
+            fromRevision = requireRevision(project.getId(), reqVO.getRevisionId());
+            content = StrUtil.trim(StrUtil.nullToEmpty(fromRevision.getContent()));
+        } else if (StrUtil.isNotBlank(reqVO.getContent())) {
+            content = reqVO.getContent().trim();
+        } else {
+            content = StrUtil.trim(StrUtil.nullToEmpty(project.getDraftContent()));
+        }
         if (StrUtil.isBlank(content)) {
             throw exception(ENTERPRISE_KNOWLEDGE_EMPTY);
         }
@@ -543,6 +536,8 @@ public class GeoEnterpriseKnowledgeServiceImpl implements GeoEnterpriseKnowledge
             kb.setWordCount(wordCount);
             kb.setChunkCount(0);
             kb.setVectorizedChunkCount(0);
+            // 仅首次创建知识库时写入监测项目绑定；再次发布不改已有绑定
+            kb.setAimonitorProjectId(reqVO.getAimonitorProjectId());
             knowledgeBaseMapper.insert(kb);
         } else {
             kb.setName(project.getName());
@@ -558,6 +553,21 @@ public class GeoEnterpriseKnowledgeServiceImpl implements GeoEnterpriseKnowledge
         int localChunkCount = refreshedKb != null && refreshedKb.getChunkCount() != null
                 ? refreshedKb.getChunkCount() : 0;
 
+        // 修订历史本地落库：标记「已发布」版本（清除旧标记后写入）
+        if (revisionMapper != null) {
+            revisionMapper.clearPublishedFlag(project.getId());
+            if (fromRevision != null) {
+                GeoEnterpriseKnowledgeRevisionDO mark = new GeoEnterpriseKnowledgeRevisionDO();
+                mark.setId(fromRevision.getId());
+                mark.setPublishedToLibrary(true);
+                revisionMapper.updateById(mark);
+            } else {
+                insertRevision(project.getId(), GeoEnterpriseKnowledgeRevisionDO.SOURCE_PUBLISH,
+                        "Publish", content, true);
+                project.setRevisionsCount(safeInt(project.getRevisionsCount()) + 1);
+            }
+        }
+
         project.setDraftContent(content);
         project.setStatus("published");
         project.setPublishedKnowledgeBaseId(kb.getId());
@@ -569,6 +579,31 @@ public class GeoEnterpriseKnowledgeServiceImpl implements GeoEnterpriseKnowledge
         resp.setChunkCount(localChunkCount);
         resp.setChunkError("");
         return resp;
+    }
+
+    private void insertRevision(Long projectId, String source, String summary,
+                                String content, boolean publishedToLibrary) {
+        if (revisionMapper == null || projectId == null) {
+            return;
+        }
+        GeoEnterpriseKnowledgeRevisionDO rev = new GeoEnterpriseKnowledgeRevisionDO();
+        rev.setProjectId(projectId);
+        rev.setSource(source);
+        rev.setSummary(StrUtil.nullToEmpty(summary));
+        rev.setContent(StrUtil.nullToEmpty(content));
+        rev.setPublishedToLibrary(publishedToLibrary);
+        revisionMapper.insert(rev);
+    }
+
+    private GeoEnterpriseKnowledgeRevisionDO requireRevision(Long projectId, Long revisionId) {
+        if (revisionMapper == null || revisionId == null) {
+            throw exception(ENTERPRISE_KNOWLEDGE_REVISION_NOT_EXISTS);
+        }
+        GeoEnterpriseKnowledgeRevisionDO target = revisionMapper.selectById(revisionId);
+        if (target == null || !projectId.equals(target.getProjectId())) {
+            throw exception(ENTERPRISE_KNOWLEDGE_REVISION_NOT_EXISTS);
+        }
+        return target;
     }
 
     @Override

@@ -9,15 +9,19 @@ import cn.iocoder.yudao.framework.tenant.core.context.TenantContextHolder;
 import cn.iocoder.yudao.module.geo.controller.admin.article.vo.GeoArticleBatchReqVO;
 import cn.iocoder.yudao.module.geo.controller.admin.article.vo.GeoArticlePageReqVO;
 import cn.iocoder.yudao.module.geo.controller.admin.article.vo.GeoArticleRespVO;
+import cn.iocoder.yudao.module.geo.controller.admin.article.vo.GeoArticleRestoreRevisionReqVO;
 import cn.iocoder.yudao.module.geo.controller.admin.article.vo.GeoArticleReviewReqVO;
+import cn.iocoder.yudao.module.geo.controller.admin.article.vo.GeoArticleRevisionRespVO;
 import cn.iocoder.yudao.module.geo.controller.admin.article.vo.GeoArticleSaveReqVO;
 import cn.iocoder.yudao.module.geo.controller.admin.article.vo.GeoArticleSummaryRespVO;
 import cn.iocoder.yudao.module.geo.controller.admin.article.vo.GeoArticleWechatHtmlRespVO;
 import cn.iocoder.yudao.module.geo.dal.dataobject.article.GeoArticleDO;
+import cn.iocoder.yudao.module.geo.dal.dataobject.article.GeoArticleRevisionDO;
 import cn.iocoder.yudao.module.geo.dal.dataobject.author.GeoAuthorDO;
 import cn.iocoder.yudao.module.geo.dal.dataobject.category.GeoContentCategoryDO;
 import cn.iocoder.yudao.module.geo.dal.dataobject.task.GeoTaskDO;
 import cn.iocoder.yudao.module.geo.dal.mysql.article.GeoArticleMapper;
+import cn.iocoder.yudao.module.geo.dal.mysql.article.GeoArticleRevisionMapper;
 import cn.iocoder.yudao.module.geo.dal.mysql.author.GeoAuthorMapper;
 import cn.iocoder.yudao.module.geo.dal.mysql.category.GeoContentCategoryMapper;
 import cn.iocoder.yudao.module.geo.dal.mysql.task.GeoTaskMapper;
@@ -42,6 +46,7 @@ import static cn.iocoder.yudao.framework.common.exception.util.ServiceExceptionU
 import static cn.iocoder.yudao.module.geo.enums.ErrorCodeConstants.ARTICLE_IN_TRASH;
 import static cn.iocoder.yudao.module.geo.enums.ErrorCodeConstants.ARTICLE_NOT_EXISTS;
 import static cn.iocoder.yudao.module.geo.enums.ErrorCodeConstants.ARTICLE_NOT_IN_TRASH;
+import static cn.iocoder.yudao.module.geo.enums.ErrorCodeConstants.ARTICLE_REVISION_NOT_EXISTS;
 
 /**
  * GEO 内容库文章 Service 实现类（租户共享）。
@@ -56,6 +61,8 @@ public class GeoArticleServiceImpl implements GeoArticleService {
 
     @Resource
     private GeoArticleMapper articleMapper;
+    @Resource
+    private GeoArticleRevisionMapper revisionMapper;
     @Resource
     private GeoTaskMapper taskMapper;
     @Resource
@@ -88,6 +95,8 @@ public class GeoArticleServiceImpl implements GeoArticleService {
         article.setReviewedBy("");
         article.setTrashed(false);
         articleMapper.insert(article);
+        insertRevision(article.getId(), GeoArticleRevisionDO.SOURCE_MANUAL, "Manual create",
+                article.getTitle(), article.getContent(), false);
         return article.getId();
     }
 
@@ -113,6 +122,8 @@ public class GeoArticleServiceImpl implements GeoArticleService {
         updateObj.setLanguage(StrUtil.blankToDefault(StrUtil.trim(updateReqVO.getLanguage()), existing.getLanguage()));
         // 无论草稿还是定稿均支持手动修改正文与元数据，保留当前审核/定稿状态
         articleMapper.updateById(updateObj);
+        insertRevision(existing.getId(), GeoArticleRevisionDO.SOURCE_MANUAL, "Manual save",
+                updateObj.getTitle(), updateObj.getContent(), false);
     }
 
     @Override
@@ -154,6 +165,45 @@ public class GeoArticleServiceImpl implements GeoArticleService {
     }
 
     @Override
+    public List<GeoArticleRevisionRespVO> getRevisions(Long articleId) {
+        validateExists(articleId);
+        return revisionMapper.selectListByArticleId(articleId).stream().map(row -> {
+            GeoArticleRevisionRespVO vo = BeanUtils.toBean(row, GeoArticleRevisionRespVO.class);
+            return vo;
+        }).toList();
+    }
+
+    @Override
+    public GeoArticleRespVO restoreRevision(GeoArticleRestoreRevisionReqVO reqVO) {
+        GeoArticleDO existing = validateExists(reqVO.getArticleId());
+        if (Boolean.TRUE.equals(existing.getTrashed())) {
+            throw exception(ARTICLE_IN_TRASH);
+        }
+        GeoArticleRevisionDO revision = revisionMapper.selectById(reqVO.getRevisionId());
+        if (revision == null || !existing.getId().equals(revision.getArticleId())) {
+            throw exception(ARTICLE_REVISION_NOT_EXISTS);
+        }
+        GeoArticleDO updateObj = new GeoArticleDO();
+        updateObj.setId(existing.getId());
+        updateObj.setTitle(StrUtil.blankToDefault(revision.getTitle(), existing.getTitle()));
+        updateObj.setContent(StrUtil.nullToEmpty(revision.getContent()));
+        articleMapper.updateById(updateObj);
+        insertRevision(existing.getId(), GeoArticleRevisionDO.SOURCE_RESTORE,
+                "Restore revision #" + revision.getId(),
+                updateObj.getTitle(), updateObj.getContent(), false);
+        return get(existing.getId());
+    }
+
+    @Override
+    public void recordAiGenerateRevision(Long articleId, String title, String content) {
+        if (articleId == null) {
+            return;
+        }
+        insertRevision(articleId, GeoArticleRevisionDO.SOURCE_AI_GENERATE, "AI generate",
+                title, content, false);
+    }
+
+    @Override
     public GeoArticleRespVO review(Long id, GeoArticleReviewReqVO reqVO) {
         GeoArticleDO existing = validateExists(id);
         if (Boolean.TRUE.equals(existing.getTrashed())) {
@@ -167,6 +217,15 @@ public class GeoArticleServiceImpl implements GeoArticleService {
         updateObj.setReviewedBy(resolveReviewerName());
         updateObj.setReviewedTime(LocalDateTime.now(SYSTEM_ZONE));
         articleMapper.updateById(updateObj);
+        // 发布到内容库：在当前正文上记一版并打标签
+        if (GeoArticleDO.REVIEW_APPROVED.equals(reviewStatus)) {
+            GeoArticleDO latest = articleMapper.selectById(id);
+            revisionMapper.clearPublishedFlag(id);
+            insertRevision(id, GeoArticleRevisionDO.SOURCE_PUBLISH, "Published to content library",
+                    latest != null ? latest.getTitle() : existing.getTitle(),
+                    latest != null ? latest.getContent() : existing.getContent(),
+                    true);
+        }
         return get(id);
     }
 
@@ -191,6 +250,11 @@ public class GeoArticleServiceImpl implements GeoArticleService {
             updateObj.setReviewedBy(reviewer);
             updateObj.setReviewedTime(now);
             articleMapper.updateById(updateObj);
+            if (GeoArticleDO.REVIEW_APPROVED.equals(reviewStatus)) {
+                revisionMapper.clearPublishedFlag(id);
+                insertRevision(id, GeoArticleRevisionDO.SOURCE_PUBLISH, "Published to content library",
+                        existing.getTitle(), existing.getContent(), true);
+            }
             updated++;
         }
         return updated;
@@ -265,6 +329,7 @@ public class GeoArticleServiceImpl implements GeoArticleService {
         if (!Boolean.TRUE.equals(existing.getTrashed())) {
             throw exception(ARTICLE_NOT_IN_TRASH);
         }
+        revisionMapper.deleteByArticleId(id);
         articleMapper.deleteById(id);
     }
 
@@ -276,6 +341,7 @@ public class GeoArticleServiceImpl implements GeoArticleService {
             if (existing == null || !Boolean.TRUE.equals(existing.getTrashed())) {
                 continue;
             }
+            revisionMapper.deleteByArticleId(id);
             articleMapper.deleteById(id);
             count++;
         }
@@ -368,6 +434,18 @@ public class GeoArticleServiceImpl implements GeoArticleService {
                 .replaceAll("[^a-z0-9\\u4e00-\\u9fa5]+", "-")
                 .replaceAll("^-+|-+$", "");
         return StrUtil.maxLength(StrUtil.blankToDefault(normalized, "article"), 255);
+    }
+
+    private void insertRevision(Long articleId, String source, String summary,
+                                String title, String content, boolean publishedToLibrary) {
+        GeoArticleRevisionDO rev = new GeoArticleRevisionDO();
+        rev.setArticleId(articleId);
+        rev.setSource(source);
+        rev.setSummary(StrUtil.maxLength(StrUtil.nullToEmpty(summary), 255));
+        rev.setTitle(StrUtil.maxLength(StrUtil.nullToEmpty(title), 255));
+        rev.setContent(StrUtil.nullToEmpty(content));
+        rev.setPublishedToLibrary(publishedToLibrary);
+        revisionMapper.insert(rev);
     }
 
 }

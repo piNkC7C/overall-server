@@ -5,7 +5,9 @@ import cn.iocoder.yudao.framework.common.pojo.PageResult;
 import cn.iocoder.yudao.module.geo.controller.admin.article.vo.GeoArticleBatchReqVO;
 import cn.iocoder.yudao.module.geo.controller.admin.article.vo.GeoArticlePageReqVO;
 import cn.iocoder.yudao.module.geo.controller.admin.article.vo.GeoArticleRespVO;
+import cn.iocoder.yudao.module.geo.controller.admin.article.vo.GeoArticleRestoreRevisionReqVO;
 import cn.iocoder.yudao.module.geo.controller.admin.article.vo.GeoArticleReviewReqVO;
+import cn.iocoder.yudao.module.geo.controller.admin.article.vo.GeoArticleRevisionRespVO;
 import cn.iocoder.yudao.module.geo.controller.admin.article.vo.GeoArticleSaveReqVO;
 import cn.iocoder.yudao.module.geo.controller.admin.article.vo.GeoArticleSummaryRespVO;
 import cn.iocoder.yudao.module.geo.controller.admin.article.vo.GeoArticleWechatHtmlRespVO;
@@ -25,6 +27,8 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+
+import java.util.List;
 
 import static cn.iocoder.yudao.framework.common.pojo.CommonResult.success;
 
@@ -74,8 +78,23 @@ public class GeoArticleController {
         return success(true);
     }
 
+    @GetMapping("/revisions")
+    @Operation(summary = "获得文章修改历史")
+    @Parameter(name = "articleId", description = "文章编号", required = true)
+    @PreAuthorize("@ss.hasPermission('geo:article:query')")
+    public CommonResult<List<GeoArticleRevisionRespVO>> getRevisions(@RequestParam("articleId") Long articleId) {
+        return success(articleService.getRevisions(articleId));
+    }
+
+    @PostMapping("/restore-revision")
+    @Operation(summary = "恢复到指定修订")
+    @PreAuthorize("@ss.hasPermission('geo:article:update')")
+    public CommonResult<GeoArticleRespVO> restoreRevision(@Valid @RequestBody GeoArticleRestoreRevisionReqVO reqVO) {
+        return success(articleService.restoreRevision(reqVO));
+    }
+
     @PostMapping("/review")
-    @Operation(summary = "单篇人工审核")
+    @Operation(summary = "单篇人工审核（发布到内容库）")
     @Parameter(name = "id", description = "编号", required = true)
     @PreAuthorize("@ss.hasPermission('geo:article:review')")
     public CommonResult<GeoArticleRespVO> review(@RequestParam("id") Long id,

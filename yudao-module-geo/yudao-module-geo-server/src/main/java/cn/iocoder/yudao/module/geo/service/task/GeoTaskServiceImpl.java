@@ -15,6 +15,7 @@ import cn.iocoder.yudao.module.geo.controller.admin.task.vo.GeoTaskRunRespVO;
 import cn.iocoder.yudao.module.geo.controller.admin.task.vo.GeoTaskSaveReqVO;
 import cn.iocoder.yudao.module.geo.controller.admin.task.vo.GeoTaskSummaryRespVO;
 import cn.iocoder.yudao.module.geo.dal.dataobject.article.GeoArticleDO;
+import cn.iocoder.yudao.module.geo.dal.dataobject.article.GeoArticleRevisionDO;
 import cn.iocoder.yudao.module.geo.dal.dataobject.author.GeoAuthorDO;
 import cn.iocoder.yudao.module.geo.dal.dataobject.category.GeoContentCategoryDO;
 import cn.iocoder.yudao.module.geo.dal.dataobject.image.GeoImageDO;
@@ -26,6 +27,7 @@ import cn.iocoder.yudao.module.geo.dal.dataobject.task.GeoTaskRunDO;
 import cn.iocoder.yudao.module.geo.dal.dataobject.title.GeoTitleDO;
 import cn.iocoder.yudao.module.geo.dal.dataobject.title.GeoTitleLibraryDO;
 import cn.iocoder.yudao.module.geo.dal.mysql.article.GeoArticleMapper;
+import cn.iocoder.yudao.module.geo.dal.mysql.article.GeoArticleRevisionMapper;
 import cn.iocoder.yudao.module.geo.dal.mysql.author.GeoAuthorMapper;
 import cn.iocoder.yudao.module.geo.dal.mysql.category.GeoContentCategoryMapper;
 import cn.iocoder.yudao.module.geo.dal.mysql.image.GeoImageLibraryMapper;
@@ -86,6 +88,8 @@ public class GeoTaskServiceImpl implements GeoTaskService {
     private GeoTaskRunMapper taskRunMapper;
     @Resource
     private GeoArticleMapper articleMapper;
+    @Resource
+    private GeoArticleRevisionMapper articleRevisionMapper;
     @Resource
     private GeoTitleLibraryMapper titleLibraryMapper;
     @Resource
@@ -388,12 +392,22 @@ public class GeoTaskServiceImpl implements GeoTaskService {
             article.setLanguage(StrUtil.blankToDefault(generated.language(), StrUtil.blankToDefault(task.getLanguage(), "en-US")));
             article.setContentOrigin(GeoArticleDO.ORIGIN_TASK);
             article.setStatus(GeoArticleDO.STATUS_DRAFT);
-            article.setReviewStatus(Boolean.FALSE.equals(task.getNeedReview())
-                    ? GeoArticleDO.REVIEW_APPROVED : GeoArticleDO.REVIEW_PENDING);
+            // AI 初稿必须人工审核，不提供跳过开关
+            article.setReviewStatus(GeoArticleDO.REVIEW_PENDING);
             article.setReviewNote("");
             article.setReviewedBy("");
             article.setTrashed(false);
             articleMapper.insert(article);
+
+            // 首版修订（AI 生成）
+            GeoArticleRevisionDO revision = new GeoArticleRevisionDO();
+            revision.setArticleId(article.getId());
+            revision.setSource(GeoArticleRevisionDO.SOURCE_AI_GENERATE);
+            revision.setSummary("AI generate");
+            revision.setTitle(article.getTitle());
+            revision.setContent(article.getContent());
+            revision.setPublishedToLibrary(false);
+            articleRevisionMapper.insert(revision);
 
             // 8. 更新运行记录与任务状态
             LocalDateTime finishedAt = LocalDateTime.now(SYSTEM_ZONE);
@@ -553,7 +567,8 @@ public class GeoTaskServiceImpl implements GeoTaskService {
         task.setPromptTemplate(resolvedPrompt);
         task.setSystemPrompt(StrUtil.nullToEmpty(reqVO.getSystemPrompt()));
         task.setLanguage(StrUtil.blankToDefault(StrUtil.trim(reqVO.getLanguage()), "en-US"));
-        task.setNeedReview(reqVO.getNeedReview() == null ? Boolean.TRUE : reqVO.getNeedReview());
+        // AI 初稿必须人工审核，忽略客户端传入的开关
+        task.setNeedReview(Boolean.TRUE);
         task.setPublishIntervalMinutes(reqVO.getPublishIntervalMinutes() == null ? 60 : Math.max(1, reqVO.getPublishIntervalMinutes()));
         task.setArticleLimit(reqVO.getArticleLimit() == null ? 10 : Math.max(1, reqVO.getArticleLimit()));
         task.setDraftLimit(reqVO.getDraftLimit() == null ? 10 : Math.max(1, reqVO.getDraftLimit()));

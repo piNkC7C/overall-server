@@ -43,6 +43,7 @@ public interface ErrorCodeConstants {
     ErrorCode ENTERPRISE_KNOWLEDGE_ALGORITHM_NOT_CONFIGURED = new ErrorCode(1_072_003_054, "Material preparation algorithm service is not configured.");
     ErrorCode ENTERPRISE_KNOWLEDGE_ALGORITHM_CALL_FAILED = new ErrorCode(1_072_003_055, "Failed to call material preparation algorithm service.");
     ErrorCode ENTERPRISE_KNOWLEDGE_IMAGE_REQUIRED = new ErrorCode(1_072_003_056, "Please select an image to upload.");
+    ErrorCode ENTERPRISE_KNOWLEDGE_REVISION_NOT_EXISTS = new ErrorCode(1_072_003_057, "Material preparation revision was not found.");
 
     ErrorCode AI_TITLE_ALGORITHM_NOT_CONFIGURED = new ErrorCode(1_072_003_060, "AI title generation algorithm service is not configured.");
     ErrorCode AI_TITLE_ALGORITHM_CALL_FAILED = new ErrorCode(1_072_003_061, "Failed to call AI title generation algorithm service.");
@@ -66,5 +67,6 @@ public interface ErrorCodeConstants {
     ErrorCode CONTENT_CATEGORY_NOT_EXISTS = new ErrorCode(1_072_005_010, "Content category was not found.");
     ErrorCode CONTENT_CATEGORY_NAME_DUPLICATE = new ErrorCode(1_072_005_011, "A content category with this name already exists.");
     ErrorCode ARTICLE_WECHAT_HTML_FAILED = new ErrorCode(1_072_005_012, "Failed to export WeChat HTML.");
+    ErrorCode ARTICLE_REVISION_NOT_EXISTS = new ErrorCode(1_072_005_013, "Article revision was not found.");
 
 }

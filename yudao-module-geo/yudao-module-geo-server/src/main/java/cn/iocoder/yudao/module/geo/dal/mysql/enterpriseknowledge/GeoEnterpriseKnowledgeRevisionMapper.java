@@ -16,6 +16,18 @@ public interface GeoEnterpriseKnowledgeRevisionMapper extends BaseMapperX<GeoEnt
                 .orderByDesc(GeoEnterpriseKnowledgeRevisionDO::getId));
     }
 
+    default void clearPublishedFlag(Long projectId) {
+        List<GeoEnterpriseKnowledgeRevisionDO> rows = selectList(new LambdaQueryWrapperX<GeoEnterpriseKnowledgeRevisionDO>()
+                .eq(GeoEnterpriseKnowledgeRevisionDO::getProjectId, projectId)
+                .eq(GeoEnterpriseKnowledgeRevisionDO::getPublishedToLibrary, true));
+        for (GeoEnterpriseKnowledgeRevisionDO row : rows) {
+            GeoEnterpriseKnowledgeRevisionDO update = new GeoEnterpriseKnowledgeRevisionDO();
+            update.setId(row.getId());
+            update.setPublishedToLibrary(false);
+            updateById(update);
+        }
+    }
+
     default void deleteByProjectId(Long projectId) {
         delete(new LambdaQueryWrapperX<GeoEnterpriseKnowledgeRevisionDO>()
                 .eq(GeoEnterpriseKnowledgeRevisionDO::getProjectId, projectId));

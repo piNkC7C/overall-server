@@ -78,8 +78,12 @@ public class GeoEnterpriseKnowledgeDetailRespVO {
         private Long id;
         @Schema(description = "修订摘要")
         private String summary;
-        @Schema(description = "修订来源：ai/manual/restore/publish")
+        @Schema(description = "修订来源：ai_generate/manual/restore/publish")
         private String source;
+        @Schema(description = "该版本 Markdown 正文")
+        private String content;
+        @Schema(description = "是否为已发布到知识库的版本")
+        private Boolean publishedToLibrary;
         @Schema(description = "内容哈希")
         private String contentHash;
         @Schema(description = "操作人编号")

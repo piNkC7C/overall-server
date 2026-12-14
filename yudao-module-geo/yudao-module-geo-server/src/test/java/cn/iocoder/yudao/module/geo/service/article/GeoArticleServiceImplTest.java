@@ -6,6 +6,7 @@ import cn.iocoder.yudao.module.geo.controller.admin.article.vo.GeoArticleReviewR
 import cn.iocoder.yudao.module.geo.controller.admin.article.vo.GeoArticleSaveReqVO;
 import cn.iocoder.yudao.module.geo.dal.dataobject.article.GeoArticleDO;
 import cn.iocoder.yudao.module.geo.dal.mysql.article.GeoArticleMapper;
+import cn.iocoder.yudao.module.geo.dal.mysql.article.GeoArticleRevisionMapper;
 import cn.iocoder.yudao.module.geo.dal.mysql.author.GeoAuthorMapper;
 import cn.iocoder.yudao.module.geo.dal.mysql.category.GeoContentCategoryMapper;
 import cn.iocoder.yudao.module.geo.dal.mysql.task.GeoTaskMapper;
@@ -31,6 +32,7 @@ class GeoArticleServiceImplTest {
     private GeoArticleServiceImpl service;
 
     @Mock private GeoArticleMapper articleMapper;
+    @Mock private GeoArticleRevisionMapper revisionMapper;
     @Mock private GeoTaskMapper taskMapper;
     @Mock private GeoAuthorMapper authorMapper;
     @Mock private GeoContentCategoryMapper categoryMapper;
