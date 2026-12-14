@@ -32,6 +32,7 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -128,22 +129,31 @@ public class GeoArticleDraftServiceImpl implements GeoArticleDraftService {
 
     @Override
     public void delete(Long id) {
-        validateExists(id);
+        GeoArticleDraftDO existing = validateExists(id);
+        Long taskId = existing.getTaskId();
         revisionMapper.deleteByDraftId(id);
         draftMapper.deleteById(id);
+        maybeClearTaskDraftLimitError(taskId);
     }
 
     @Override
     public int batchDelete(GeoArticleDraftBatchReqVO reqVO) {
         int count = 0;
+        Set<Long> touchedTaskIds = new HashSet<>();
         for (Long id : reqVO.getIds()) {
             GeoArticleDraftDO existing = draftMapper.selectById(id);
             if (existing == null) {
                 continue;
             }
+            if (existing.getTaskId() != null) {
+                touchedTaskIds.add(existing.getTaskId());
+            }
             revisionMapper.deleteByDraftId(id);
             draftMapper.deleteById(id);
             count++;
+        }
+        for (Long taskId : touchedTaskIds) {
+            maybeClearTaskDraftLimitError(taskId);
         }
         return count;
     }
@@ -266,6 +276,9 @@ public class GeoArticleDraftServiceImpl implements GeoArticleDraftService {
         libUpdate.setPublishedRevisionId(publishedRevId);
         articleMapper.updateById(libUpdate);
 
+        // 发布腾出草稿池名额后，清掉任务上残留的「草稿池上限」提示
+        maybeClearTaskDraftLimitError(draft.getTaskId());
+
         return articleService.get(article.getId());
     }
 
@@ -353,6 +366,39 @@ public class GeoArticleDraftServiceImpl implements GeoArticleDraftService {
             result.add(vo);
         }
         return result;
+    }
+
+    /**
+     * 未入内容库草稿数已低于上限时，清掉任务行上残留的「草稿池上限」错误文案
+     *（含历史「审核定稿」快照；列表直接展示 last_error_message，不会自动跟 ErrorCode 文案）。
+     */
+    private void maybeClearTaskDraftLimitError(Long taskId) {
+        if (taskId == null) {
+            return;
+        }
+        GeoTaskDO task = taskMapper.selectById(taskId);
+        if (task == null) {
+            return;
+        }
+        String msg = StrUtil.nullToEmpty(task.getLastErrorMessage());
+        if (msg.isEmpty()) {
+            return;
+        }
+        String lower = msg.toLowerCase(Locale.ROOT);
+        boolean draftLimitHint = msg.contains("草稿池上限")
+                || lower.contains("draft pool limit");
+        if (!draftLimitHint) {
+            return;
+        }
+        int draftLimit = task.getDraftLimit() == null ? 10 : task.getDraftLimit();
+        long unpublished = draftMapper.selectUnpublishedCountByTask(taskId);
+        if (unpublished >= draftLimit) {
+            return;
+        }
+        GeoTaskDO upd = new GeoTaskDO();
+        upd.setId(taskId);
+        upd.setLastErrorMessage("");
+        taskMapper.updateById(upd);
     }
 
     private GeoArticleDraftDO validateExists(Long id) {

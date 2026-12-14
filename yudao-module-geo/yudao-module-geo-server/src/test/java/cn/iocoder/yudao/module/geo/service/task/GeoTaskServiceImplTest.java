@@ -90,7 +90,7 @@ class GeoTaskServiceImplTest {
         task.setLanguage("en-US");
         task.setStatus(GeoTaskDO.STATUS_PAUSED);
         when(taskMapper.selectById(10L)).thenReturn(task);
-        when(draftMapper.selectCountByTask(10L)).thenReturn(0L);
+        when(draftMapper.selectUnpublishedCountByTask(10L)).thenReturn(0L);
 
         GeoTitleDO title = new GeoTitleDO();
         title.setId(30L);

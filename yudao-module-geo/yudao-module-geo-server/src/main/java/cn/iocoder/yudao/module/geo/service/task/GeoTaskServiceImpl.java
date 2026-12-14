@@ -282,7 +282,8 @@ public class GeoTaskServiceImpl implements GeoTaskService {
                 throw exception(TASK_ARTICLE_LIMIT_REACHED);
             }
             int draftLimit = task.getDraftLimit() == null ? 10 : task.getDraftLimit();
-            long currentDrafts = draftMapper.selectCountByTask(taskId);
+            // 仅未入内容库的草稿占用名额；已发布到内容库后可继续生成
+            long currentDrafts = draftMapper.selectUnpublishedCountByTask(taskId);
             if (currentDrafts >= draftLimit) {
                 throw exception(TASK_DRAFT_LIMIT_REACHED);
             }

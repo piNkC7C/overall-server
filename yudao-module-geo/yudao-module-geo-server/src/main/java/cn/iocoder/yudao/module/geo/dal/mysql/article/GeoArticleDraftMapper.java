@@ -40,9 +40,11 @@ public interface GeoArticleDraftMapper extends BaseMapperX<GeoArticleDraftDO> {
                 .in(GeoArticleDraftDO::getTaskId, taskIds));
     }
 
-    default long selectCountByTask(Long taskId) {
+    /** 该任务占用草稿池名额的数量（未入内容库） */
+    default long selectUnpublishedCountByTask(Long taskId) {
         return selectCount(new LambdaQueryWrapperX<GeoArticleDraftDO>()
-                .eq(GeoArticleDraftDO::getTaskId, taskId));
+                .eq(GeoArticleDraftDO::getTaskId, taskId)
+                .isNull(GeoArticleDraftDO::getLibraryArticleId));
     }
 
     default long selectCountCreatedSince(LocalDateTime since) {
