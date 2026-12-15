@@ -42,6 +42,7 @@ CREATE TABLE IF NOT EXISTS `geo_publish_source_bind` (
 -- ========== Publish job (one execution) ==========
 CREATE TABLE IF NOT EXISTS `geo_publish_job` (
   `id` bigint NOT NULL AUTO_INCREMENT COMMENT 'ID',
+  `name` varchar(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT '' COMMENT 'Job display name',
   `trigger_type` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'manual' COMMENT 'article_one_click / manual / retry',
   `status` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'queued' COMMENT 'queued/running/completed/failed',
   `current_step` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'validate' COMMENT 'Progress step key',
@@ -65,6 +66,18 @@ CREATE TABLE IF NOT EXISTS `geo_publish_job` (
   INDEX `idx_geo_publish_job_tenant_status` (`tenant_id`, `status`) USING BTREE,
   INDEX `idx_geo_publish_job_tenant_time` (`tenant_id`, `create_time`) USING BTREE
 ) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_unicode_ci COMMENT = 'GEO publish job execution';
+
+-- Existing installs: job display name
+SET @geo_pj_name := (
+  SELECT COUNT(*) FROM information_schema.COLUMNS
+  WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'geo_publish_job' AND COLUMN_NAME = 'name'
+);
+SET @geo_pj_sql := IF(@geo_pj_name = 0,
+  'ALTER TABLE `geo_publish_job` ADD COLUMN `name` varchar(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT '''' COMMENT ''Job display name'' AFTER `id`',
+  'SELECT 1');
+PREPARE geo_pj_stmt FROM @geo_pj_sql;
+EXECUTE geo_pj_stmt;
+DEALLOCATE PREPARE geo_pj_stmt;
 
 CREATE TABLE IF NOT EXISTS `geo_publish_job_item` (
   `id` bigint NOT NULL AUTO_INCREMENT COMMENT 'ID',

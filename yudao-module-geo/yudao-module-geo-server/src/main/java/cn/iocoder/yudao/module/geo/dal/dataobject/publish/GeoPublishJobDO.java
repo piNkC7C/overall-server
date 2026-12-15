@@ -34,6 +34,8 @@ public class GeoPublishJobDO extends TenantBaseDO {
 
     @TableId
     private Long id;
+    /** 任务名称（展示用） */
+    private String name;
     private String triggerType;
     private String status;
     private String currentStep;

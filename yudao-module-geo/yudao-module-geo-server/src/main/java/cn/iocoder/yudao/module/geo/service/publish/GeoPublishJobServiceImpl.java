@@ -25,7 +25,6 @@ import org.springframework.validation.annotation.Validated;
 import java.time.LocalDateTime;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
-import java.util.function.BiConsumer;
 import java.util.stream.Collectors;
 
 import static cn.iocoder.yudao.framework.common.exception.util.ServiceExceptionUtil.exception;
@@ -56,9 +55,9 @@ public class GeoPublishJobServiceImpl implements GeoPublishJobService {
             throw exception(PUBLISH_JOB_NO_SOURCES);
         }
         bindService.validateTargets(reqVO.getTargets());
+        // 任务仅快照文章内容与发布源；不与文章状态强绑定，允许同文并行/重复创建
         List<GeoArticleDO> articles = loadActiveArticles(reqVO.getArticleIds());
-        assertArticlesNotInProgress(articles.stream().map(GeoArticleDO::getId).toList());
-        return createJob(GeoPublishJobDO.TRIGGER_MANUAL, articles, reqVO.getTargets());
+        return createJob(GeoPublishJobDO.TRIGGER_MANUAL, StrUtil.trim(reqVO.getName()), articles, reqVO.getTargets());
     }
 
     @Override
@@ -93,9 +92,8 @@ public class GeoPublishJobServiceImpl implements GeoPublishJobService {
         }
         bindService.validateTargets(targets);
         List<GeoArticleDO> articles = loadActiveArticles(new ArrayList<>(articleIds));
-        // 重试建新任务：仅禁止同文仍有其它进行中任务
-        assertArticlesNotInProgress(new ArrayList<>(articleIds));
-        return createJob(GeoPublishJobDO.TRIGGER_RETRY, articles, targets);
+        String retryName = StrUtil.blankToDefault(StrUtil.trim(old.getName()), "Publish job #" + old.getId());
+        return createJob(GeoPublishJobDO.TRIGGER_RETRY, retryName, articles, targets);
     }
 
     @Override
@@ -156,26 +154,10 @@ public class GeoPublishJobServiceImpl implements GeoPublishJobService {
         jobMapper.deleteById(id);
     }
 
-    @Override
-    public void fillArticleLastPublish(Long articleId, BiConsumer<Long, String> consumer) {
-        if (articleId == null || consumer == null) {
-            return;
-        }
-        GeoPublishJobItemDO latestItem = itemMapper.selectLatestByArticleId(articleId);
-        if (latestItem == null) {
-            consumer.accept(null, null);
-            return;
-        }
-        GeoPublishJobDO job = jobMapper.selectById(latestItem.getJobId());
-        if (job == null) {
-            consumer.accept(null, null);
-            return;
-        }
-        consumer.accept(job.getId(), job.getStatus());
-    }
-
-    private Long createJob(String triggerType, List<GeoArticleDO> articles, List<GeoPublishTargetVO> targets) {
+    private Long createJob(String triggerType, String name, List<GeoArticleDO> articles,
+                           List<GeoPublishTargetVO> targets) {
         GeoPublishJobDO job = new GeoPublishJobDO();
+        job.setName(StrUtil.blankToDefault(StrUtil.trim(name), ""));
         job.setTriggerType(triggerType);
         job.setStatus(GeoPublishJobDO.STATUS_QUEUED);
         job.setCurrentStep(GeoPublishJobDO.STEP_VALIDATE);
@@ -304,30 +286,6 @@ public class GeoPublishJobServiceImpl implements GeoPublishJobService {
             Thread.sleep(ms);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-        }
-    }
-
-    /** 解耦后：仅禁止同文并行外发（queued/running）；completed 允许再次发布 */
-    private void assertArticlesNotInProgress(List<Long> articleIds) {
-        if (CollUtil.isEmpty(articleIds)) {
-            return;
-        }
-        for (Long articleId : articleIds) {
-            if (articleId == null) {
-                continue;
-            }
-            GeoPublishJobItemDO latestItem = itemMapper.selectLatestByArticleId(articleId);
-            if (latestItem == null) {
-                continue;
-            }
-            GeoPublishJobDO job = jobMapper.selectById(latestItem.getJobId());
-            if (job == null) {
-                continue;
-            }
-            if (GeoPublishJobDO.STATUS_QUEUED.equals(job.getStatus())
-                    || GeoPublishJobDO.STATUS_RUNNING.equals(job.getStatus())) {
-                throw exception(PUBLISH_JOB_IN_PROGRESS);
-            }
         }
     }
 

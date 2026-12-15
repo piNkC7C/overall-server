@@ -19,7 +19,6 @@ import cn.iocoder.yudao.module.geo.dal.mysql.article.GeoArticleDraftMapper;
 import cn.iocoder.yudao.module.geo.dal.mysql.article.GeoArticleMapper;
 import cn.iocoder.yudao.module.geo.dal.mysql.author.GeoAuthorMapper;
 import cn.iocoder.yudao.module.geo.dal.mysql.task.GeoTaskMapper;
-import cn.iocoder.yudao.module.geo.service.publish.GeoPublishJobService;
 import cn.iocoder.yudao.module.geo.service.task.algorithm.GeoTaskAlgorithmClient;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import jakarta.annotation.Resource;
@@ -64,8 +63,6 @@ public class GeoArticleServiceImpl implements GeoArticleService {
     private GeoAuthorMapper authorMapper;
     @Resource
     private GeoTaskAlgorithmClient algorithmClient;
-    @Resource
-    private GeoPublishJobService publishJobService;
 
     @Override
     public Long create(GeoArticleSaveReqVO createReqVO) {
@@ -291,10 +288,6 @@ public class GeoArticleServiceImpl implements GeoArticleService {
             if (GeoArticleDO.ORIGIN_TASK.equals(vo.getContentOrigin())) {
                 vo.setContentOrigin(GeoArticleDO.ORIGIN_AI);
             }
-            publishJobService.fillArticleLastPublish(a.getId(), (jobId, status) -> {
-                vo.setLastPublishJobId(jobId);
-                vo.setLastPublishStatus(status);
-            });
             result.add(vo);
         }
         return result;

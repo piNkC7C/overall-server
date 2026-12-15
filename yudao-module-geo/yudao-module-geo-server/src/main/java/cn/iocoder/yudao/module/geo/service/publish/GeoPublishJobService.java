@@ -18,7 +18,4 @@ public interface GeoPublishJobService {
     GeoPublishJobSummaryRespVO getSummary();
 
     void delete(Long id);
-
-    /** 文章最近一次发布任务摘要：jobId + status，无则 nulls */
-    void fillArticleLastPublish(Long articleId, java.util.function.BiConsumer<Long, String> consumer);
 }

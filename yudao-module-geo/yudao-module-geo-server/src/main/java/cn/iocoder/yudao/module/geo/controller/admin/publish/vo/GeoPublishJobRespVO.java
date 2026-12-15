@@ -11,6 +11,8 @@ import java.util.List;
 @Data
 public class GeoPublishJobRespVO {
     private Long id;
+    @Schema(description = "任务名称")
+    private String name;
     private String triggerType;
     private String status;
     private String currentStep;
