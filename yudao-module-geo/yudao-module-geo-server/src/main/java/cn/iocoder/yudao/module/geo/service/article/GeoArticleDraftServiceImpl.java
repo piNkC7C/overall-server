@@ -62,7 +62,6 @@ public class GeoArticleDraftServiceImpl implements GeoArticleDraftService {
     private GeoAuthorMapper authorMapper;
     @Resource
     private GeoArticleService articleService;
-
     @Override
     public GeoArticleDraftRespVO get(Long id) {
         return enrichList(List.of(validateExists(id))).get(0);

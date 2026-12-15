@@ -27,7 +27,11 @@ TRUNCATE TABLE bpm_schedule;
 -- ========== GEO 建站（本地站点，可演示清理）==========
 TRUNCATE TABLE geo_site;
 
--- ========== GEO 自定义发布源（保留内置平台目录 geo_publish_platform）==========
+-- ========== GEO 自定义发布源 / 发布任务（保留内置平台目录 geo_publish_platform）==========
+TRUNCATE TABLE geo_publish_job_item;
+TRUNCATE TABLE geo_publish_job;
+TRUNCATE TABLE geo_publish_source_bind;
+TRUNCATE TABLE geo_social_account;
 TRUNCATE TABLE geo_channel;
 
 -- ========== GEO 内容运行态（保留 geo_ai_model / geo_prompt 配置）==========

@@ -274,6 +274,8 @@ public class GeoTaskServiceImpl implements GeoTaskService {
         run.setStartedAt(startedAt);
         run.setDurationMs(0L);
         run.setErrorMessage("");
+        // 先落运行记录：配额/草稿池上限等「拒跑」也要进历史，不能只写任务 lastErrorMessage
+        taskRunMapper.insert(run);
         try {
             // 1. 校验配额与草稿池
             int createdCount = task.getCreatedCount() == null ? 0 : task.getCreatedCount();
@@ -306,7 +308,11 @@ public class GeoTaskServiceImpl implements GeoTaskService {
             GeoTitleDO selectedTitle = titles.get(cursor);
             run.setTitleId(selectedTitle.getId());
             run.setTitleText(StrUtil.maxLength(StrUtil.nullToEmpty(selectedTitle.getTitle()), 255));
-            taskRunMapper.insert(run);
+            GeoTaskRunDO titleUpdate = new GeoTaskRunDO();
+            titleUpdate.setId(run.getId());
+            titleUpdate.setTitleId(run.getTitleId());
+            titleUpdate.setTitleText(run.getTitleText());
+            taskRunMapper.updateById(titleUpdate);
 
             // 3. 收集关联知识库的算法侧编号
             List<Long> localKbIds = parseIdList(task.getKnowledgeBaseIds());
@@ -501,7 +507,6 @@ public class GeoTaskServiceImpl implements GeoTaskService {
             long[] counts = statsMap.computeIfAbsent(article.getTaskId(), k -> new long[2]);
             counts[1]++; // 已发布到内容库
         }
-
         List<GeoTaskRespVO> result = new ArrayList<>(tasks.size());
         for (GeoTaskDO task : tasks) {
             GeoTaskRespVO vo = BeanUtils.toBean(task, GeoTaskRespVO.class);

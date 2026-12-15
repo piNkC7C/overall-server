@@ -66,4 +66,11 @@ public class GeoArticleRespVO {
     @Schema(description = "更新时间")
     private LocalDateTime updateTime;
 
+    @Schema(description = "已配置发布源数量")
+    private Integer publishSourceCount;
+    @Schema(description = "最近发布任务编号")
+    private Long lastPublishJobId;
+    @Schema(description = "最近发布任务状态：queued/running/completed/failed")
+    private String lastPublishStatus;
+
 }

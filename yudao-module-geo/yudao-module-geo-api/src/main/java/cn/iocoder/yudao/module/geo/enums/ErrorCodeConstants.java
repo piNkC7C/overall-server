@@ -75,4 +75,14 @@ public interface ErrorCodeConstants {
     ErrorCode CHANNEL_SECRET_REQUIRED = new ErrorCode(1_072_006_003, "A credential is required for this publish source.");
     ErrorCode CHANNEL_PLATFORM_URL_REQUIRED = new ErrorCode(1_072_006_004, "Platform URL is required.");
 
+    // ========== 发布任务 / 发布源绑定 / 社媒账号 1-072-007-000 ==========
+    ErrorCode PUBLISH_JOB_NOT_EXISTS = new ErrorCode(1_072_007_000, "Publish job was not found.");
+    ErrorCode PUBLISH_JOB_NO_SOURCES = new ErrorCode(1_072_007_001, "Configure at least one publish source first.");
+    ErrorCode PUBLISH_JOB_NO_ARTICLES = new ErrorCode(1_072_007_002, "Select at least one article.");
+    ErrorCode PUBLISH_JOB_ALREADY_SUCCEEDED = new ErrorCode(1_072_007_003, "This article was already published successfully.");
+    ErrorCode PUBLISH_JOB_IN_PROGRESS = new ErrorCode(1_072_007_004, "A publish job for this article is already in progress.");
+    ErrorCode PUBLISH_JOB_NOT_FAILED = new ErrorCode(1_072_007_005, "Only failed publish jobs can be retried.");
+    ErrorCode PUBLISH_JOB_TARGET_INVALID = new ErrorCode(1_072_007_006, "One or more publish sources are invalid.");
+    ErrorCode SOCIAL_ACCOUNT_NOT_EXISTS = new ErrorCode(1_072_007_007, "Social account was not found.");
+
 }
