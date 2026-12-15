@@ -134,16 +134,21 @@ public class GeoPublishSourceBindServiceImpl implements GeoPublishSourceBindServ
         try {
             if (GeoPublishSourceBindDO.TYPE_SOCIAL.equals(type)) {
                 GeoSocialAccountDO acc = socialAccountMapper.selectById(target.getSocialAccountId());
-                String platform = StrUtil.blankToDefault(target.getPlatformCode(), "");
-                String name = acc != null ? acc.getName() : String.valueOf(target.getSocialAccountId());
-                return platform + " / " + name;
+                if (acc != null && StrUtil.isNotBlank(acc.getName())) {
+                    return acc.getName();
+                }
+                return StrUtil.blankToDefault(target.getPlatformCode(), "Social#" + target.getSocialAccountId());
             }
             if (GeoPublishSourceBindDO.TYPE_SITE.equals(type)) {
                 GeoSiteDO site = siteMapper.selectById(target.getSiteId());
-                return site != null ? site.getName() : "Site#" + target.getSiteId();
+                return site != null && StrUtil.isNotBlank(site.getName())
+                        ? site.getName()
+                        : "Site#" + target.getSiteId();
             }
             GeoChannelDO ch = channelMapper.selectById(target.getChannelId());
-            return ch != null ? ch.getName() : "Channel#" + target.getChannelId();
+            return ch != null && StrUtil.isNotBlank(ch.getName())
+                    ? ch.getName()
+                    : "Channel#" + target.getChannelId();
         } catch (Exception ignored) {
             return type;
         }
