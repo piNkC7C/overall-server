@@ -27,6 +27,9 @@ TRUNCATE TABLE bpm_schedule;
 -- ========== GEO 建站（本地站点，可演示清理）==========
 TRUNCATE TABLE geo_site;
 
+-- ========== GEO 自定义发布源（保留内置平台目录 geo_publish_platform）==========
+TRUNCATE TABLE geo_channel;
+
 -- ========== GEO 内容运行态（保留 geo_ai_model / geo_prompt 配置）==========
 -- 保留 AI 采集冻结演示行（id 91001–91009，见 geo_url_import_demo.sql）
 DELETE FROM geo_url_import_job_log WHERE job_id NOT BETWEEN 91001 AND 91009;

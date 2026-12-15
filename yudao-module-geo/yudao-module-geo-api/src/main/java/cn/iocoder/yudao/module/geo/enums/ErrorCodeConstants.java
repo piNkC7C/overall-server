@@ -68,4 +68,11 @@ public interface ErrorCodeConstants {
     ErrorCode ARTICLE_REVISION_NOT_EXISTS = new ErrorCode(1_072_005_013, "Article revision was not found.");
     ErrorCode ARTICLE_DRAFT_NOT_EXISTS = new ErrorCode(1_072_005_014, "Draft was not found.");
 
+    // ========== 发布源 1-072-006-000 ==========
+    ErrorCode CHANNEL_NOT_EXISTS = new ErrorCode(1_072_006_000, "Publish source was not found.");
+    ErrorCode CHANNEL_NAME_DUPLICATE = new ErrorCode(1_072_006_001, "A publish source with this name already exists.");
+    ErrorCode CHANNEL_METHOD_LOCKED = new ErrorCode(1_072_006_002, "Publish method cannot be changed after creation.");
+    ErrorCode CHANNEL_SECRET_REQUIRED = new ErrorCode(1_072_006_003, "A credential is required for this publish source.");
+    ErrorCode CHANNEL_PLATFORM_URL_REQUIRED = new ErrorCode(1_072_006_004, "Platform URL is required.");
+
 }
