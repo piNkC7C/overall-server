@@ -104,3 +104,39 @@ WHERE rm.menu_id = 13121 AND rm.deleted = b'0'
     SELECT 1 FROM system_role_menu x
     WHERE x.role_id = rm.role_id AND x.menu_id = m.id AND x.tenant_id = rm.tenant_id AND x.deleted = b'0'
   );
+
+-- ========== Account management under Social (12942) ==========
+UPDATE `system_menu` SET `sort`=3, `updater`='1', `update_time`=NOW() WHERE `id`=13122;
+
+DELETE FROM system_role_menu WHERE menu_id IN (13123, 13254);
+DELETE FROM system_menu WHERE id IN (13123, 13254);
+
+INSERT INTO `system_menu`
+(`id`,`name`,`permission`,`type`,`sort`,`parent_id`,`path`,`icon`,`component`,`component_name`,`status`,`visible`,`keep_alive`,`always_show`,`creator`,`create_time`,`updater`,`update_time`,`deleted`)
+VALUES
+(13123,'Account management','geo:social-account:query',2,2,12942,'accounts','ep:user','geo/social-account/index','GeoSocialAccount',0,b'1',b'1',b'1','1',NOW(),'1',NOW(),b'0'),
+(13254,'Create Social Account','geo:social-account:create',3,1,13123,'','','','',0,b'1',b'1',b'1','1',NOW(),'1',NOW(),b'0');
+
+UPDATE system_tenant_package
+SET menu_ids = CASE
+  WHEN menu_ids LIKE '%13123%' THEN menu_ids
+  WHEN menu_ids LIKE '%13121%' THEN REPLACE(menu_ids, '13121,13251,13252,13253,', '13121,13251,13252,13253,13123,13254,')
+  ELSE menu_ids
+END,
+    updater = '1', update_time = NOW()
+WHERE id = 100;
+
+-- Grant account management (+ restore Social children) to roles that have Social directory
+INSERT INTO system_role_menu (role_id, menu_id, creator, create_time, updater, update_time, deleted, tenant_id)
+SELECT rm.role_id, m.id, '1', NOW(), '1', NOW(), b'0', rm.tenant_id
+FROM system_role_menu rm
+CROSS JOIN (
+  SELECT 13121 AS id UNION ALL SELECT 13251 UNION ALL SELECT 13252 UNION ALL SELECT 13253
+  UNION ALL SELECT 13123 UNION ALL SELECT 13254
+  UNION ALL SELECT 13122
+) m
+WHERE rm.menu_id = 12942 AND rm.deleted = b'0'
+  AND NOT EXISTS (
+    SELECT 1 FROM system_role_menu x
+    WHERE x.role_id = rm.role_id AND x.menu_id = m.id AND x.tenant_id = rm.tenant_id AND x.deleted = b'0'
+  );
